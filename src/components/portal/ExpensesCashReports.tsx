@@ -4,11 +4,14 @@
  * - `CashRegistersManager`: Cashier shift opening, cash in/out movements, closing variance & reconciliation.
  * - `FinancialReportsView`: P&L, cash flow, revenue streams, customer receivables & supplier payables.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Overlay } from '@/src/components/ui/overlay.tsx';
+import { clinicToday } from '@/src/lib/clinic-date.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
+  Download,
   FolderPlus,
   Lock,
   Plus,
@@ -20,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { BUSINESS } from '@/src/config/business.ts';
+import { exportTables } from '@/src/lib/export-csv.ts';
 import { authFetch } from '@/src/lib/firebase.ts';
 import { offlineDb } from '@/src/lib/offline-db.ts';
 import { queueOfflineMutation } from '@/src/lib/sync-engine.ts';
@@ -34,7 +38,7 @@ import { Button } from '@/src/components/ui/button.tsx';
 import { Input, Label, Select, Textarea } from '@/src/components/ui/fields.tsx';
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function monthStartIso(): string {
@@ -72,7 +76,7 @@ export function FinanceExpensesManager({
   const [newCategoryName, setNewCategoryName] = useState('');
   const [showCatForm, setShowCatForm] = useState(false);
 
-  // Record Expense Form
+  // Record expense Form
   const [showForm, setShowForm] = useState(false);
   const [expDate, setExpDate] = useState(todayIso());
   const [expCategory, setExpCategory] = useState('General expenses');
@@ -290,10 +294,10 @@ export function FinanceExpensesManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Expense Management
+            Expenses
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Track operating costs across 9 standard and custom categories with reversal-only auditing.
+            Money spent by the clinic.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -304,13 +308,13 @@ export function FinanceExpensesManager({
           {canManage && isOnline && (
             <Button type="button" variant="outline" size="sm" onClick={() => setShowCatForm((v) => !v)}>
               <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Custom Category
+              New category
             </Button>
           )}
           {canManage && (
             <Button type="button" size="sm" onClick={() => setShowForm((v) => !v)}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Record Expense
+              Record expense
             </Button>
           )}
         </div>
@@ -413,14 +417,14 @@ export function FinanceExpensesManager({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sage-200 bg-white px-5 py-3.5">
         <div className="flex items-center gap-3">
           <Label htmlFor="exp-filter" className="text-xs text-ink-500">Filter category</Label>
-          <Select id="exp-filter" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="h-8 w-52 text-xs">
+          <Select id="exp-filter" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="h-9 w-52 py-1">
             <option value="all">All categories</option>
             {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
         </div>
         <div className="text-xs text-ink-600">
           Net Total:{' '}
-          <span className="font-mono text-sm font-bold text-ink-900 tabular-nums">{formatUgx(totalNetUgx)}</span>
+          <span className="text-sm font-bold text-ink-900 tabular-nums">{formatUgx(totalNetUgx)}</span>
         </div>
       </div>
 
@@ -448,22 +452,22 @@ export function FinanceExpensesManager({
                 <tr key={exp.id} className={exp.isReversal ? 'bg-sage-50/60 text-ink-500' : 'hover:bg-sage-50/40'}>
                   <td className="px-4 py-3 font-mono text-ink-900">
                     {exp.referenceNumber || `EXP-${exp.id}`}
-                    <div className="text-[11px] text-ink-500">{exp.expenseDate}</div>
+                    <div className="text-xs text-ink-500">{exp.expenseDate}</div>
                   </td>
                   <td className="px-4 py-3 font-medium text-ink-900">{exp.category}</td>
                   <td className="px-4 py-3">
                     <div className="text-ink-900">{exp.description}</div>
-                    <div className="text-[11px] text-ink-500">
+                    <div className="text-xs text-ink-500">
                       {exp.payee || '—'} · {exp.recordedByName || 'Staff'}
                     </div>
                   </td>
                   <td className="px-4 py-3">
                     <div>{METHOD_LABELS[exp.paymentMethod] ?? exp.paymentMethod}</div>
-                    <div className={`text-[11px] capitalize ${exp.verificationStatus === 'unverified' ? 'text-gold-700 font-semibold' : 'text-forest-800'}`}>
+                    <div className={`text-xs capitalize ${exp.verificationStatus === 'unverified' ? 'text-gold-700 font-semibold' : 'text-forest-800'}`}>
                       {exp.isReversal ? 'Reversal' : exp.verificationStatus}
                     </div>
                   </td>
-                  <td className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${exp.isReversal ? 'text-red-700' : 'text-ink-900'}`}>
+                  <td className={`px-4 py-3 text-right font-semibold tabular-nums ${exp.isReversal ? 'text-red-700' : 'text-ink-900'}`}>
                     {formatUgx(exp.amountUgx)}
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
@@ -473,7 +477,7 @@ export function FinanceExpensesManager({
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-7 px-2 text-[11px] text-forest-800"
+                          className="h-7 px-2 text-xs text-forest-800"
                           onClick={() => void handleVerifyExpense(exp.id, 'verified')}
                         >
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -483,7 +487,7 @@ export function FinanceExpensesManager({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2 text-[11px] text-red-700"
+                          className="h-7 px-2 text-xs text-red-700"
                           onClick={() => void handleVerifyExpense(exp.id, 'rejected')}
                         >
                           Reject
@@ -495,7 +499,7 @@ export function FinanceExpensesManager({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50"
+                        className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
                         onClick={() => {
                           setRevTarget(exp);
                           setRevReason('');
@@ -514,7 +518,7 @@ export function FinanceExpensesManager({
       </section>
 
       {revTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void handleReverse(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <h2 className="font-display text-lg font-bold text-ink-900">Reverse Expense</h2>
             <p className="text-xs text-ink-600">
@@ -529,7 +533,7 @@ export function FinanceExpensesManager({
               <Button type="submit" variant="destructive" disabled={busy}>{busy ? 'Posting…' : 'Post Reversal'}</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );
@@ -589,7 +593,7 @@ export function CashRegistersManager({
           setRegisters([
             {
               id: -1,
-              registerDate: new Date().toISOString().slice(0, 10),
+              registerDate: clinicToday(),
               openedByName: 'Local Offline View',
               status: 'open',
               openingFloatUgx: '0',
@@ -839,17 +843,17 @@ export function CashRegistersManager({
 
                   <div className="flex flex-wrap items-center gap-5 text-xs">
                     <div>
-                      <span className="block text-[10px] uppercase text-ink-400">Opening</span>
-                      <span className="font-mono font-medium tabular-nums">{formatUgx(reg.openingBalanceUgx)}</span>
+                      <span className="block text-xs uppercase text-ink-400">Opening</span>
+                      <span className="font-medium tabular-nums">{formatUgx(reg.openingBalanceUgx)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] uppercase text-ink-400">Expected Close</span>
-                      <span className="font-mono font-semibold tabular-nums text-forest-800">{formatUgx(reg.expectedClosingUgx)}</span>
+                      <span className="block text-xs uppercase text-ink-400">Expected Close</span>
+                      <span className="font-semibold tabular-nums text-forest-800">{formatUgx(reg.expectedClosingUgx)}</span>
                     </div>
                     {reg.actualClosingUgx !== null && (
                       <div>
-                        <span className="block text-[10px] uppercase text-ink-400">Actual / Variance</span>
-                        <span className="font-mono font-semibold tabular-nums">
+                        <span className="block text-xs uppercase text-ink-400">Actual / Variance</span>
+                        <span className="font-semibold tabular-nums">
                           {formatUgx(reg.actualClosingUgx)}{' '}
                           <span className={variance === 0 ? 'text-forest-800' : 'text-red-700'}>
                             ({variance && variance > 0 ? '+' : ''}{formatUgx(variance ?? 0)})
@@ -925,7 +929,7 @@ export function CashRegistersManager({
                               {m.reason} {m.reference && <span className="font-mono text-ink-400">· {m.reference}</span>}
                             </td>
                             <td className="px-4 py-2.5 text-ink-500">{m.recordedByName ?? 'Staff'}</td>
-                            <td className={`px-5 py-2.5 text-right font-mono font-medium tabular-nums ${m.direction === 'in' ? 'text-forest-800' : 'text-red-700'}`}>
+                            <td className={`px-5 py-2.5 text-right font-medium tabular-nums ${m.direction === 'in' ? 'text-forest-800' : 'text-red-700'}`}>
                               {m.direction === 'in' ? '+' : '-'}{formatUgx(m.amountUgx)}
                             </td>
                           </tr>
@@ -942,7 +946,7 @@ export function CashRegistersManager({
 
       {/* Movement Modal */}
       {moveRegId !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void handleMovement(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <h2 className="font-display text-lg font-bold text-ink-900">Post Cash Movement</h2>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -993,22 +997,22 @@ export function CashRegistersManager({
               <Button type="submit" disabled={busy}>{busy ? 'Posting…' : !isOnline ? 'Queue Offline' : 'Post Movement'}</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {/* Close Register Modal */}
       {closeReg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void handleClose(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <h2 className="font-display text-lg font-bold text-ink-900">Close Register · {closeReg.sessionCode}</h2>
             <div className="rounded-md bg-sage-50 p-3 text-xs space-y-1">
               <div className="flex justify-between">
                 <span className="text-ink-600">Expected Closing Balance</span>
-                <span className="font-mono font-semibold tabular-nums">{formatUgx(closeReg.expectedClosingUgx)}</span>
+                <span className="font-semibold tabular-nums">{formatUgx(closeReg.expectedClosingUgx)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-ink-600">Computed Variance</span>
-                <span className={`font-mono font-bold tabular-nums ${closeVariance === 0 ? 'text-forest-800' : 'text-red-700'}`}>
+                <span className={`font-bold tabular-nums ${closeVariance === 0 ? 'text-forest-800' : 'text-red-700'}`}>
                   {closeVariance > 0 ? '+' : ''}{formatUgx(closeVariance)}
                 </span>
               </div>
@@ -1034,7 +1038,7 @@ export function CashRegistersManager({
               <Button type="submit" disabled={busy}>{busy ? 'Closing…' : 'Close Register'}</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );
@@ -1075,6 +1079,7 @@ const REPORT_TABS: Array<{ id: ReportTabId; label: string }> = [
 export function FinancialReportsView() {
   const [from, setFrom] = useState(monthStartIso());
   const [to, setTo] = useState(todayIso());
+  const tables = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<ReportTabId>('summary');
   const [data, setData] = useState<FinancialReportsBundle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1122,13 +1127,19 @@ export function FinancialReportsView() {
           </div>
           <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Generate
+            Update
           </Button>
         </div>
-        <Button type="button" size="sm" onClick={() => window.print()}>
-          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-          Print Report
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={!data || activeTab === 'summary'} onClick={() => exportTables(tables.current, `money-${activeTab}-${from}-to-${to}`)}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export
+          </Button>
+          <Button variant="outline" disabled={!data} onClick={() => window.print()}>
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print
+          </Button>
+        </div>
       </div>
 
       {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">{error}</div>}
@@ -1153,48 +1164,48 @@ export function FinancialReportsView() {
 
       {!data ? (
         <div className="rounded-lg border border-sage-200 bg-white p-10 text-center text-xs text-ink-500">
-          {loading ? 'Generating 12 financial reports…' : 'Select a date range and click Generate.'}
+          {loading ? 'Loading…' : 'Choose the dates, then select Update.'}
         </div>
       ) : (
-        <div className="space-y-6">
+        <div ref={tables} className="space-y-6">
           {activeTab === 'summary' && (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
-                  <p className="text-xs text-ink-500">Total Revenue</p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-ink-900 tabular-nums">{formatUgx(data.summary.totalRevenueUgx)}</p>
-                  <p className="mt-0.5 text-[11px] text-ink-500">{data.summary.invoiceCount} invoices</p>
+                  <p className="text-xs text-ink-500">Sales</p>
+                  <p className="mt-1.5 text-xl font-bold text-ink-900 tabular-nums">{formatUgx(data.summary.totalRevenueUgx)}</p>
+                  <p className="mt-0.5 text-xs text-ink-500">{data.summary.invoiceCount} invoices</p>
                 </div>
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
-                  <p className="text-xs text-ink-500">Cost of Goods Sold (COGS)</p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-ink-900 tabular-nums">{formatUgx(data.summary.cogsUgx ?? 0)}</p>
-                  <p className="mt-0.5 text-[11px] text-forest-800">Gross Profit: {formatUgx(data.summary.grossProfitUgx ?? data.summary.totalRevenueUgx)}</p>
+                  <p className="text-xs text-ink-500">Cost of goods sold</p>
+                  <p className="mt-1.5 text-xl font-bold text-ink-900 tabular-nums">{formatUgx(data.summary.cogsUgx ?? 0)}</p>
+                  <p className="mt-0.5 text-xs text-forest-800">Gross profit: {formatUgx(data.summary.grossProfitUgx ?? data.summary.totalRevenueUgx)}</p>
                 </div>
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
-                  <p className="text-xs text-ink-500">Operating Expenses</p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-red-700 tabular-nums">{formatUgx(data.summary.totalExpensesUgx)}</p>
+                  <p className="text-xs text-ink-500">Expenses</p>
+                  <p className="mt-1.5 text-xl font-bold text-red-700 tabular-nums">{formatUgx(data.summary.totalExpensesUgx)}</p>
                 </div>
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
-                  <p className="text-xs text-ink-500">Net Profit</p>
-                  <p className={`mt-1.5 font-mono text-xl font-bold tabular-nums ${data.summary.netProfitUgx >= 0 ? 'text-forest-800' : 'text-red-700'}`}>
+                  <p className="text-xs text-ink-500">Net profit</p>
+                  <p className={`mt-1.5 text-xl font-bold tabular-nums ${data.summary.netProfitUgx >= 0 ? 'text-forest-800' : 'text-red-700'}`}>
                     {formatUgx(data.summary.netProfitUgx)}
                   </p>
                 </div>
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
                   <p className="text-xs text-ink-500">Collected Payments (Verified)</p>
-                  <p className="mt-1.5 font-mono text-xl font-bold text-ink-900 tabular-nums">{formatUgx(data.summary.totalCollectedUgx)}</p>
-                  <p className="mt-0.5 text-[11px] text-gold-700">
+                  <p className="mt-1.5 text-xl font-bold text-ink-900 tabular-nums">{formatUgx(data.summary.totalCollectedUgx)}</p>
+                  <p className="mt-0.5 text-xs text-gold-700">
                     Unverified: {formatUgx(data.summary.unverifiedPaymentsUgx)}
                     {(data.summary.rejectedPaymentsUgx ?? 0) > 0 ? ` · Rejected: ${formatUgx(data.summary.rejectedPaymentsUgx ?? 0)}` : ''}
                   </p>
                 </div>
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
                   <p className="text-xs text-ink-500">Customer Receivables</p>
-                  <p className="mt-1.5 font-mono text-lg font-semibold text-gold-700 tabular-nums">{formatUgx(data.summary.customerReceivablesUgx)}</p>
+                  <p className="mt-1.5 text-lg font-semibold text-gold-700 tabular-nums">{formatUgx(data.summary.customerReceivablesUgx)}</p>
                 </div>
                 <div className="rounded-lg border border-sage-200 bg-white p-5">
                   <p className="text-xs text-ink-500">Supplier Payables</p>
-                  <p className="mt-1.5 font-mono text-lg font-semibold text-ink-900 tabular-nums">{formatUgx(data.summary.supplierPayablesUgx)}</p>
+                  <p className="mt-1.5 text-lg font-semibold text-ink-900 tabular-nums">{formatUgx(data.summary.supplierPayablesUgx)}</p>
                 </div>
               </div>
               <section className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
@@ -1204,7 +1215,7 @@ export function FinancialReportsView() {
                     {data.revenueByStream.map((s) => (
                       <tr key={s.stream}>
                         <td className="px-5 py-2.5 text-ink-800">{s.label}</td>
-                        <td className="px-5 py-2.5 text-right font-mono font-medium tabular-nums">{formatUgx(s.revenueUgx)}</td>
+                        <td className="px-5 py-2.5 text-right font-medium tabular-nums">{formatUgx(s.revenueUgx)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1234,7 +1245,7 @@ export function FinancialReportsView() {
                   <thead className="bg-sage-50 text-ink-600"><tr><th className="px-5 py-2.5">Category</th><th className="px-4 py-2.5 text-right">Entries</th><th className="px-5 py-2.5 text-right">Total</th></tr></thead>
                   <tbody className="divide-y divide-sage-100">
                     {data.expensesByCategory.map((e) => (
-                      <tr key={e.category}><td className="px-5 py-2.5">{e.category}</td><td className="px-4 py-2.5 text-right font-mono">{e.count}</td><td className="px-5 py-2.5 text-right font-mono font-medium tabular-nums">{formatUgx(e.amountUgx)}</td></tr>
+                      <tr key={e.category}><td className="px-5 py-2.5">{e.category}</td><td className="px-4 py-2.5 text-right ">{e.count}</td><td className="px-5 py-2.5 text-right font-medium tabular-nums">{formatUgx(e.amountUgx)}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -1245,7 +1256,7 @@ export function FinancialReportsView() {
                   <thead className="bg-sage-50 text-ink-600"><tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Description</th><th className="px-4 py-2.5 text-right">Amount</th></tr></thead>
                   <tbody className="divide-y divide-sage-100">
                     {data.expensesList.map((e) => (
-                      <tr key={e.id}><td className="px-4 py-2.5 font-mono">{e.expenseDate}</td><td className="px-4 py-2.5">{e.description}</td><td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatUgx(e.amountUgx)}</td></tr>
+                      <tr key={e.id}><td className="px-4 py-2.5 ">{e.expenseDate}</td><td className="px-4 py-2.5">{e.description}</td><td className="px-4 py-2.5 text-right tabular-nums">{formatUgx(e.amountUgx)}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -1260,29 +1271,29 @@ export function FinancialReportsView() {
                 <table className="w-full text-left text-xs">
                   <tbody className="divide-y divide-sage-100">
                     {data.profitAndLoss.streams.map((s) => (
-                      <tr key={s.stream}><td className="px-5 py-2.5">{s.label}</td><td className="px-5 py-2.5 text-right font-mono tabular-nums">{formatUgx(s.revenueUgx)}</td></tr>
+                      <tr key={s.stream}><td className="px-5 py-2.5">{s.label}</td><td className="px-5 py-2.5 text-right tabular-nums">{formatUgx(s.revenueUgx)}</td></tr>
                     ))}
-                    <tr className="bg-sage-50 font-bold"><td className="px-5 py-3">Total Revenue</td><td className="px-5 py-3 text-right font-mono tabular-nums">{formatUgx(data.profitAndLoss.revenueTotalUgx)}</td></tr>
-                    <tr><td className="px-5 py-2.5 text-ink-700">Less: Cost of Goods Sold (COGS)</td><td className="px-5 py-2.5 text-right font-mono tabular-nums text-red-700">-{formatUgx(data.profitAndLoss.cogsUgx ?? 0)}</td></tr>
-                    <tr className="bg-sage-100 font-bold text-forest-900"><td className="px-5 py-3">Gross Profit</td><td className="px-5 py-3 text-right font-mono tabular-nums">{formatUgx(data.profitAndLoss.grossProfitUgx ?? data.profitAndLoss.revenueTotalUgx)}</td></tr>
+                    <tr className="bg-sage-50 font-bold"><td className="px-5 py-3">Sales</td><td className="px-5 py-3 text-right tabular-nums">{formatUgx(data.profitAndLoss.revenueTotalUgx)}</td></tr>
+                    <tr><td className="px-5 py-2.5 text-ink-700">Less: Cost of goods sold</td><td className="px-5 py-2.5 text-right tabular-nums text-red-700">-{formatUgx(data.profitAndLoss.cogsUgx ?? 0)}</td></tr>
+                    <tr className="bg-sage-100 font-bold text-forest-900"><td className="px-5 py-3">Gross Profit</td><td className="px-5 py-3 text-right tabular-nums">{formatUgx(data.profitAndLoss.grossProfitUgx ?? data.profitAndLoss.revenueTotalUgx)}</td></tr>
                   </tbody>
                 </table>
               </section>
               <section className="rounded-lg border border-sage-200 bg-white overflow-x-auto flex flex-col justify-between">
                 <div>
-                  <div className="border-b border-sage-200 px-5 py-3 text-xs font-semibold text-red-800">Operating Expenses</div>
+                  <div className="border-b border-sage-200 px-5 py-3 text-xs font-semibold text-red-800">Expenses</div>
                   <table className="w-full text-left text-xs">
                     <tbody className="divide-y divide-sage-100">
                       {data.profitAndLoss.expenseCategories.map((e) => (
-                        <tr key={e.category}><td className="px-5 py-2.5">{e.category}</td><td className="px-5 py-2.5 text-right font-mono tabular-nums">{formatUgx(e.amountUgx)}</td></tr>
+                        <tr key={e.category}><td className="px-5 py-2.5">{e.category}</td><td className="px-5 py-2.5 text-right tabular-nums">{formatUgx(e.amountUgx)}</td></tr>
                       ))}
-                      <tr className="bg-sage-50 font-bold"><td className="px-5 py-3">Total Expenses</td><td className="px-5 py-3 text-right font-mono tabular-nums">{formatUgx(data.profitAndLoss.expenseTotalUgx)}</td></tr>
+                      <tr className="bg-sage-50 font-bold"><td className="px-5 py-3">Total Expenses</td><td className="px-5 py-3 text-right tabular-nums">{formatUgx(data.profitAndLoss.expenseTotalUgx)}</td></tr>
                     </tbody>
                   </table>
                 </div>
                 <div className="border-t-2 border-forest-800 bg-sage-100 px-5 py-4 flex justify-between items-center text-sm font-bold">
                   <span>Net Profit / (Loss)</span>
-                  <span className={`font-mono tabular-nums ${data.profitAndLoss.netProfitUgx >= 0 ? 'text-forest-900' : 'text-red-700'}`}>
+                  <span className={`tabular-nums ${data.profitAndLoss.netProfitUgx >= 0 ? 'text-forest-900' : 'text-red-700'}`}>
                     {formatUgx(data.profitAndLoss.netProfitUgx)}
                   </span>
                 </div>
@@ -1300,9 +1311,9 @@ export function FinancialReportsView() {
                     {data.cashFlow.inflowsByMethod.map((r) => (
                       <tr key={r.method}>
                         <td className="px-4 py-2.5">{METHOD_LABELS[r.method] ?? r.method}</td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-forest-800">{formatUgx(r.verifiedUgx)}</td>
-                        <td className="px-4 py-2.5 text-right font-mono tabular-nums text-gold-700">{formatUgx(r.unverifiedUgx)}</td>
-                        <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums">{formatUgx(r.totalUgx)}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-forest-800">{formatUgx(r.verifiedUgx)}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-gold-700">{formatUgx(r.unverifiedUgx)}</td>
+                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{formatUgx(r.totalUgx)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1311,13 +1322,13 @@ export function FinancialReportsView() {
               <section className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
                 <div className="border-b border-sage-200 px-5 py-3 text-xs font-semibold text-red-800">Cash Outflows & Net Position</div>
                 <div className="p-5 space-y-2.5 text-xs">
-                  <div className="flex justify-between"><span>Operating Expenses</span><span className="font-mono tabular-nums">{formatUgx(data.cashFlow.outflows.expensesUgx)}</span></div>
-                  <div className="flex justify-between"><span>Supplier Payments</span><span className="font-mono tabular-nums">{formatUgx(data.cashFlow.outflows.supplierPaymentsUgx)}</span></div>
-                  <div className="flex justify-between"><span>Sales Refunds</span><span className="font-mono tabular-nums">{formatUgx(data.cashFlow.outflows.refundsUgx)}</span></div>
-                  <div className="flex justify-between border-t border-sage-200 pt-2 font-semibold"><span>Total Outflows</span><span className="font-mono tabular-nums">{formatUgx(data.cashFlow.outflows.totalOutUgx)}</span></div>
+                  <div className="flex justify-between"><span>Expenses</span><span className="tabular-nums">{formatUgx(data.cashFlow.outflows.expensesUgx)}</span></div>
+                  <div className="flex justify-between"><span>Supplier Payments</span><span className="tabular-nums">{formatUgx(data.cashFlow.outflows.supplierPaymentsUgx)}</span></div>
+                  <div className="flex justify-between"><span>Sales Refunds</span><span className="tabular-nums">{formatUgx(data.cashFlow.outflows.refundsUgx)}</span></div>
+                  <div className="flex justify-between border-t border-sage-200 pt-2 font-semibold"><span>Total Outflows</span><span className="tabular-nums">{formatUgx(data.cashFlow.outflows.totalOutUgx)}</span></div>
                   <div className="flex justify-between border-t-2 border-forest-800 pt-3 text-sm font-bold">
                     <span>Net Cash Flow</span>
-                    <span className={`font-mono tabular-nums ${data.cashFlow.netCashFlowUgx >= 0 ? 'text-forest-800' : 'text-red-700'}`}>{formatUgx(data.cashFlow.netCashFlowUgx)}</span>
+                    <span className={`tabular-nums ${data.cashFlow.netCashFlowUgx >= 0 ? 'text-forest-800' : 'text-red-700'}`}>{formatUgx(data.cashFlow.netCashFlowUgx)}</span>
                   </div>
                 </div>
               </section>
@@ -1335,9 +1346,9 @@ export function FinancialReportsView() {
                     <tr key={c.customerId}>
                       <td className="px-5 py-2.5 font-medium text-ink-900">{c.customerName}</td>
                       <td className="px-4 py-2.5 font-mono text-ink-600">{c.phone}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatUgx(c.invoicedUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-forest-800">{formatUgx(c.paidUgx)}</td>
-                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums text-gold-700">{formatUgx(c.outstandingUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{formatUgx(c.invoicedUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-forest-800">{formatUgx(c.paidUgx)}</td>
+                      <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-gold-700">{formatUgx(c.outstandingUgx)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1357,7 +1368,7 @@ export function FinancialReportsView() {
                       <td className="px-5 py-2.5 font-medium text-ink-900">{s.supplierName}</td>
                       <td className="px-4 py-2.5 font-mono text-ink-600">{s.phone}</td>
                       <td className="px-4 py-2.5 text-ink-600">{s.creditTerms || '—'}</td>
-                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">{formatUgx(s.balanceUgx)}</td>
+                      <td className="px-5 py-2.5 text-right font-semibold tabular-nums">{formatUgx(s.balanceUgx)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1376,9 +1387,9 @@ export function FinancialReportsView() {
                     <tr key={p.method}>
                       <td className="px-5 py-2.5 font-medium">{METHOD_LABELS[p.method] ?? p.method}</td>
                       <td className="px-4 py-2.5 text-right font-mono">{p.count}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-forest-800">{formatUgx(p.verifiedUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-gold-700">{formatUgx(p.unverifiedUgx)}</td>
-                      <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">{formatUgx(p.totalUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-forest-800">{formatUgx(p.verifiedUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-gold-700">{formatUgx(p.unverifiedUgx)}</td>
+                      <td className="px-5 py-2.5 text-right font-semibold tabular-nums">{formatUgx(p.totalUgx)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1408,12 +1419,12 @@ export function FinancialReportsView() {
                       <td className="px-4 py-2.5 font-mono font-medium">{s.invoiceNumber}</td>
                       <td className="px-4 py-2.5 font-mono text-ink-600">{s.date}</td>
                       <td className="px-4 py-2.5">{s.customerName}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatUgx(s.subtotalUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatUgx(s.discountUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatUgx(s.taxUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums">{formatUgx(s.totalUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-forest-800">{formatUgx(s.paidUgx)}</td>
-                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-gold-700">{formatUgx(s.outstandingUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{formatUgx(s.subtotalUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{formatUgx(s.discountUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{formatUgx(s.taxUgx)}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{formatUgx(s.totalUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-forest-800">{formatUgx(s.paidUgx)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-gold-700">{formatUgx(s.outstandingUgx)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1453,8 +1464,8 @@ function PeriodTable({
             rows.map((r) => (
               <tr key={r.key}>
                 <td className="px-5 py-2.5 font-mono text-ink-900">{r.key}</td>
-                <td className="px-4 py-2.5 text-right font-mono tabular-nums">{r.invoices}</td>
-                <td className="px-5 py-2.5 text-right font-mono font-semibold tabular-nums">{formatUgx(r.amount)}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums">{r.invoices}</td>
+                <td className="px-5 py-2.5 text-right font-semibold tabular-nums">{formatUgx(r.amount)}</td>
               </tr>
             ))
           )}

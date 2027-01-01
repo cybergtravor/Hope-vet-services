@@ -231,12 +231,11 @@ export function CustomerRegistrationForm({
         >
           <p className="inline-flex items-center gap-1.5 font-semibold text-gold-800">
             <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Offline Registration Mode — Pending Submission
+            You are offline
           </p>
           <p className="leading-relaxed">
-            You can fill out and save your initial registration now. It will be submitted automatically
-            when internet returns. For your security, passwords are never saved on this device — you will
-            set your login password once your account is verified online.
+            You can fill in the form now. It will be sent when you reconnect. We never save passwords on
+            this device, so you will choose one later.
           </p>
         </div>
       )}
@@ -248,7 +247,7 @@ export function CustomerRegistrationForm({
         >
           <p className="inline-flex items-center gap-1.5 font-semibold">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-forest-800" aria-hidden="true" />
-            Saved Locally — Pending Submission
+            Saved on this device, not sent yet
           </p>
           <p className="leading-relaxed">{offlineSubmittedMsg}</p>
         </div>
@@ -259,17 +258,17 @@ export function CustomerRegistrationForm({
           <div className="flex items-center justify-between gap-2">
             <p className="inline-flex items-center gap-1.5 font-semibold text-ink-900">
               <Clock className="h-3.5 w-3.5 text-gold-700" aria-hidden="true" />
-              Queued Registrations ({localPendingRegs.length})
+              Waiting to be sent ({localPendingRegs.length})
             </p>
             {isOnline && onTriggerSync && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 px-2.5 text-[11px]"
+                className="h-7 px-2.5 text-xs"
                 onClick={() => void onTriggerSync().then(() => loadLocalRegistrations())}
               >
-                Submit Now
+                Send now
               </Button>
             )}
           </div>
@@ -283,12 +282,12 @@ export function CustomerRegistrationForm({
                   <p className="font-medium text-ink-900 truncate">
                     {String(item.data['fullName'] ?? 'Applicant')}
                   </p>
-                  <p className="text-[11px] text-ink-500 font-mono truncate">
+                  <p className="text-xs text-ink-500 font-mono truncate">
                     {String(item.data['phone'] ?? '')}
                   </p>
                 </div>
-                <span className="shrink-0 text-[11px] font-semibold text-gold-700">
-                  Pending submission
+                <span className="shrink-0 text-xs font-semibold text-gold-700">
+                  Not sent yet
                 </span>
               </li>
             ))}
@@ -305,7 +304,7 @@ export function CustomerRegistrationForm({
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="reg-fullname">Full Name *</Label>
+            <Label htmlFor="reg-fullname">Full name *</Label>
             <Input
               id="reg-fullname"
               required
@@ -317,7 +316,7 @@ export function CustomerRegistrationForm({
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="reg-phone">Phone Number *</Label>
+            <Label htmlFor="reg-phone">Phone number *</Label>
             <Input
               id="reg-phone"
               type="tel"
@@ -330,7 +329,7 @@ export function CustomerRegistrationForm({
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="reg-email">Email Address (optional)</Label>
+            <Label htmlFor="reg-email">Email (optional)</Label>
             <Input
               id="reg-email"
               type="email"
@@ -342,7 +341,7 @@ export function CustomerRegistrationForm({
           </div>
 
           <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="reg-location">Physical Address / Location *</Label>
+            <Label htmlFor="reg-location">Where you live or farm *</Label>
             <Input
               id="reg-location"
               required
@@ -354,7 +353,7 @@ export function CustomerRegistrationForm({
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="reg-type">Client Category</Label>
+            <Label htmlFor="reg-type">Type of client</Label>
             <Select
               id="reg-type"
               value={customerType}
@@ -367,7 +366,7 @@ export function CustomerRegistrationForm({
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="reg-pref">Preferred Communication *</Label>
+            <Label htmlFor="reg-pref">How should we contact you? *</Label>
             <Select
               id="reg-pref"
               value={preferredContactMethod}
@@ -381,7 +380,7 @@ export function CustomerRegistrationForm({
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="reg-alt-name">Alternative Contact Person</Label>
+            <Label htmlFor="reg-alt-name">Another person we can call</Label>
             <Input
               id="reg-alt-name"
               value={altContactName}
@@ -417,7 +416,7 @@ export function CustomerRegistrationForm({
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="reg-confirm">Confirm Password *</Label>
+                <Label htmlFor="reg-confirm">Confirm password *</Label>
                 <Input
                   id="reg-confirm"
                   type="password"
@@ -486,22 +485,21 @@ export function CustomerRegistrationForm({
           </label>
         </div>
 
-        <div className="flex items-start gap-2 text-[11px] text-ink-500">
+        <div className="flex items-start gap-2 text-xs text-ink-500">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest-700" aria-hidden="true" />
           <span>
-            New accounts start as <strong>Pending Approval</strong>. Once our veterinarian verifies your
-            account, your full portal (animals, passports, appointments, and invoices) activates automatically.
+            The clinic checks each new account first. You can use yours as soon as it is approved.
           </span>
         </div>
 
         <Button type="submit" className="w-full" disabled={busy}>
           {busy
             ? isOnline
-              ? 'Submitting Registration…'
-              : 'Saving Locally…'
+              ? 'Creating your account…'
+              : 'Saving…'
             : isOnline
-              ? 'Create Customer Account'
-              : 'Save Registration Offline'}
+              ? 'Create account'
+              : 'Save on this device'}
         </Button>
       </form>
 
@@ -511,7 +509,7 @@ export function CustomerRegistrationForm({
           onClick={onSwitchToLogin}
           className="font-medium text-forest-800 hover:underline underline-offset-4"
         >
-          Already have an account? Customer Login
+          Already have an account? Sign in
         </button>
       </div>
     </div>

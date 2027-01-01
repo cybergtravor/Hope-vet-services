@@ -3,6 +3,7 @@
  * Displays rating KPIs, lets authorised staff respond to or resolve evaluations,
  * and allows users with `cms.manage` to publish approved client feedback as website testimonials.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, MessageSquareQuote, RefreshCw, Star, X } from 'lucide-react';
 import { authFetch } from '@/src/lib/firebase.ts';
@@ -133,10 +134,10 @@ export function FeedbackManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Customer Feedback &amp; Evaluations
+            Client feedback
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Review verified client service ratings, follow up on concerns, and publish standout reviews.
+            What clients say after a visit.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
@@ -150,25 +151,25 @@ export function FeedbackManager({
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Overall Average</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-forest-900 tabular-nums inline-flex items-center gap-1.5">
+          <p className="text-xs font-medium text-ink-500">Overall Average</p>
+          <p className="mt-1 text-2xl font-bold text-forest-900 tabular-nums inline-flex items-center gap-1.5">
             <Star className="h-5 w-5 fill-gold-500 text-gold-600" aria-hidden="true" />
             {summary.total > 0 ? summary.avgOverall.toFixed(1) : '—'}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Would Recommend</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-ink-900 tabular-nums">
+          <p className="text-xs font-medium text-ink-500">Would Recommend</p>
+          <p className="mt-1 text-2xl font-bold text-ink-900 tabular-nums">
             {summary.total > 0 ? `${summary.recommendPct}%` : '—'}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Awaiting Response</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-gold-800 tabular-nums">{summary.unresolved}</p>
+          <p className="text-xs font-medium text-ink-500">Awaiting Response</p>
+          <p className="mt-1 text-2xl font-bold text-gold-800 tabular-nums">{summary.unresolved}</p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Total Evaluations</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-ink-900 tabular-nums">{summary.total}</p>
+          <p className="text-xs font-medium text-ink-500">Total Evaluations</p>
+          <p className="mt-1 text-2xl font-bold text-ink-900 tabular-nums">{summary.total}</p>
         </div>
       </div>
 
@@ -193,13 +194,13 @@ export function FeedbackManager({
                     </span>
                     <span className="text-xs text-ink-500">· {row.serviceCategory}</span>
                     {row.publishedAsTestimonial && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-forest-800">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-forest-800">
                         <Globe className="h-3 w-3" aria-hidden="true" />
                         Published
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-500 mt-0.5">
+                  <p className="text-xs text-ink-500 mt-0.5">
                     {row.customerLocation || 'Uganda'} · {new Date(row.createdAt).toLocaleDateString('en-UG')} · {row.wouldRecommend ? 'Recommends clinic' : 'Did not recommend'}
                   </p>
                 </div>
@@ -209,7 +210,7 @@ export function FeedbackManager({
               <p className="text-sm text-ink-800 leading-relaxed">{row.comment}</p>
 
               {(row.professionalismRating || row.communicationRating || row.timelinessRating) && (
-                <div className="flex flex-wrap gap-4 text-[11px] text-ink-600 font-mono">
+                <div className="flex flex-wrap gap-4 text-xs text-ink-600 font-mono">
                   {row.professionalismRating && <span>Professionalism: {row.professionalismRating}/5</span>}
                   {row.communicationRating && <span>Communication: {row.communicationRating}/5</span>}
                   {row.timelinessRating && <span>Timeliness: {row.timelinessRating}/5</span>}
@@ -249,7 +250,7 @@ export function FeedbackManager({
       </div>
 
       {target && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitResponse(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">Respond to {target.customerName}</h2>
@@ -272,7 +273,7 @@ export function FeedbackManager({
               <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Send Response'}</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

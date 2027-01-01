@@ -2,11 +2,11 @@
  * @fileoverview PostgreSQL connection pool and Drizzle ORM instance.
  *
  * Server-side only — NEVER import this module from React components or frontend code.
- * Connection parameters are injected via environment variables (`SQL_HOST`, `SQL_USER`,
- * `SQL_PASSWORD`, `SQL_DB_NAME`) pointing at the hosted Cloud SQL PostgreSQL instance.
+ * See `connection.ts` for the environment variables that select the database.
  */
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { databaseConnection } from './connection.ts';
 import * as schema from './schema.ts';
 
 declare global {
@@ -22,10 +22,7 @@ declare global {
 export const createPool = () => {
   if (!global._postgresPool) {
     global._postgresPool = new Pool({
-      host: process.env['SQL_HOST'],
-      user: process.env['SQL_USER'],
-      password: process.env['SQL_PASSWORD'],
-      database: process.env['SQL_DB_NAME'],
+      ...databaseConnection(),
       max: 10,
       connectionTimeoutMillis: 15000,
     });

@@ -4,9 +4,12 @@
  * - `SuppliersPurchasesManager`: Approved suppliers, purchase orders, GRN batch receipts & payments.
  * - `PharmacyReportsView`: Daily/monthly sales, gross margins, stock valuation, expiry & cashier reports.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Printer, RotateCcw, WifiOff, X, XCircle } from 'lucide-react';
+import { Overlay } from '@/src/components/ui/overlay.tsx';
+import { clinicToday } from '@/src/lib/clinic-date.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Download, Printer, RotateCcw, WifiOff, X, XCircle } from 'lucide-react';
 import { BUSINESS } from '@/src/config/business.ts';
+import { exportTables } from '@/src/lib/export-csv.ts';
 import { authFetch } from '@/src/lib/firebase.ts';
 import { offlineDb } from '@/src/lib/offline-db.ts';
 import { queueOfflineMutation } from '@/src/lib/sync-engine.ts';
@@ -29,10 +32,13 @@ function formatUgx(n: number): string {
 export function InventoryLedgerManager({
   canManage,
   isOnline = true,
+  initialSearch = '',
 }: {
   canManage: boolean;
   isOnline?: boolean;
+  initialSearch?: string;
 }) {
+  const [search, setSearch] = useState(initialSearch);
   const [products, setProducts] = useState<AdminProductRow[]>([]);
   const [movements, setMovements] = useState<StockMovementRow[]>([]);
   const [valuation, setValuation] = useState<{
@@ -153,6 +159,7 @@ export function InventoryLedgerManager({
         {
           productId: pid,
           transactionType: txType,
+          quantity: numericQty,
           quantityChange,
           fromLocation: txType === 'transfer' ? fromLoc : null,
           toLocation: txType === 'transfer' ? toLoc : null,
@@ -196,41 +203,45 @@ export function InventoryLedgerManager({
   };
 
   const lowStockItems = products.filter((p) => p.stockQty <= p.reorderLevel);
+  const term = search.trim().toLowerCase();
+  const visibleProducts = products.filter(
+    (p) => !term || p.name.toLowerCase().includes(term) || p.sku.toLowerCase().includes(term),
+  );
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-          Inventory & Stock Ledger
+          Stock
         </h1>
         <p className="mt-1 text-sm text-ink-600">
-          Stock receiving, adjustments, transfers, returns, damaged/expired write-offs, stock-taking, valuation, and low-stock alerts.
+          What is in stock and every movement in or out.
         </p>
         {!isOnline && (
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-gold-700">
             <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-            Offline mode — viewing cached stock balances and queueing movements for ledger sync.
+            Offline. These are the last saved balances. New movements will be sent later.
           </p>
         )}
       </div>
 
       {valuation && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Cost Valuation</p>
-            <p className="mt-1 font-mono text-xl font-semibold text-ink-900 tabular-nums">{formatUgx(valuation.costValueUgx)}</p>
+            <p className="text-xs text-ink-500">Value at cost</p>
+            <p className="mt-1 text-xl font-semibold text-ink-900 tabular-nums">{formatUgx(valuation.costValueUgx)}</p>
           </div>
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Retail Valuation</p>
-            <p className="mt-1 font-mono text-xl font-semibold text-forest-900 tabular-nums">{formatUgx(valuation.retailValueUgx)}</p>
+            <p className="text-xs text-ink-500">Value at selling price</p>
+            <p className="mt-1 text-xl font-semibold text-forest-900 tabular-nums">{formatUgx(valuation.retailValueUgx)}</p>
           </div>
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Total Units on Hand</p>
-            <p className="mt-1 font-mono text-xl font-semibold text-ink-900 tabular-nums">{valuation.totalUnits.toLocaleString()}</p>
+            <p className="text-xs text-ink-500">Units in stock</p>
+            <p className="mt-1 text-xl font-semibold text-ink-900 tabular-nums">{valuation.totalUnits.toLocaleString()}</p>
           </div>
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Low-Stock Alerts</p>
-            <p className={`mt-1 font-mono text-xl font-semibold tabular-nums ${valuation.lowStockCount > 0 ? 'text-red-700' : 'text-forest-900'}`}>
+            <p className="text-xs text-ink-500">Low stock</p>
+            <p className={`mt-1 text-xl font-semibold tabular-nums ${valuation.lowStockCount > 0 ? 'text-red-700' : 'text-forest-900'}`}>
               {valuation.lowStockCount}
             </p>
           </div>
@@ -245,7 +256,7 @@ export function InventoryLedgerManager({
 
       {canManage && (
         <form onSubmit={(e) => void submitMovement(e)} className="rounded-lg border border-sage-200 bg-white p-5 space-y-4">
-          <h2 className="font-display text-base font-semibold text-ink-900">Record Stock Movement</h2>
+          <h2 className="font-display text-base font-semibold text-ink-900">Record a stock movement</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <Label htmlFor="st-prod">Product</Label>
@@ -313,7 +324,7 @@ export function InventoryLedgerManager({
           <h3 className="text-xs font-semibold text-gold-900">Low-Stock Products ({lowStockItems.length})</h3>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-800">
             {lowStockItems.map((item) => (
-              <span key={item.id} className="font-mono tabular-nums">
+              <span key={item.id} className="tabular-nums">
                 {item.name}: {item.stockQty}/{item.reorderLevel}
               </span>
             ))}
@@ -321,6 +332,53 @@ export function InventoryLedgerManager({
         </section>
       )}
 
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 className="font-display text-lg font-semibold text-ink-900">In stock now</h2>
+          <Input
+            type="search"
+            aria-label="Search products"
+            placeholder="Search by name or code"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="max-w-xs"
+          />
+        </div>
+        <div className="max-h-96 overflow-auto rounded-lg border border-sage-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 border-b border-sage-200 bg-sage-50 text-ink-600">
+              <tr>
+                <th className="px-4 py-3 font-medium">Product</th>
+                <th className="px-4 py-3 font-medium">Code</th>
+                <th className="px-4 py-3 text-right font-medium">In stock</th>
+                <th className="px-4 py-3 text-right font-medium">Reorder at</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-sage-100">
+              {visibleProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-4 py-8 text-center text-ink-600">
+                    {term ? 'No product matches that search.' : 'No products yet. Add them under Pharmacy or Shop products.'}
+                  </td>
+                </tr>
+              ) : (
+                visibleProducts.map((p) => (
+                  <tr key={p.id}>
+                    <td className="px-4 py-2.5 font-medium text-ink-900">{p.name}</td>
+                    <td className="px-4 py-2.5 text-ink-600">{p.sku}</td>
+                    <td className={`px-4 py-2.5 text-right tabular-nums ${p.stockQty <= p.reorderLevel ? 'font-semibold text-red-700' : ''}`}>
+                      {p.stockQty} {p.unit}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-ink-600">{p.reorderLevel}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <h2 className="font-display text-lg font-semibold text-ink-900">Stock movements</h2>
       <section className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-sage-200 bg-sage-50 text-ink-600">
@@ -340,18 +398,18 @@ export function InventoryLedgerManager({
             ) : (
               movements.map((m) => (
                 <tr key={m.id}>
-                  <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-ink-500">
+                  <td className="px-4 py-3 text-xs tabular-nums text-ink-500">
                     {new Date(m.createdAt).toLocaleString()}
                   </td>
                   <td className="px-4 py-3 font-medium text-ink-900">{m.productName || `#${m.productId}`}</td>
                   <td className="px-4 py-3 capitalize">{m.transactionType}</td>
-                  <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${m.quantityChange >= 0 ? 'text-forest-800' : 'text-red-700'}`}>
+                  <td className={`px-4 py-3 text-right tabular-nums font-semibold ${m.quantityChange >= 0 ? 'text-forest-800' : 'text-red-700'}`}>
                     {m.quantityChange >= 0 ? `+${m.quantityChange}` : m.quantityChange}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums">{m.balanceAfter ?? '—'}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{m.balanceAfter ?? '—'}</td>
                   <td className="px-4 py-3 text-ink-600">
                     {m.reason || m.notes || '—'}
-                    {m.reference ? <span className="ml-1.5 font-mono text-[10px] text-ink-400">({m.reference})</span> : null}
+                    {m.reference ? <span className="ml-1.5 font-mono text-xs text-ink-400">({m.reference})</span> : null}
                   </td>
                   <td className="px-4 py-3 text-ink-600">{m.recordedByName || 'System'}</td>
                 </tr>
@@ -625,18 +683,18 @@ export function SuppliersPurchasesManager({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-          Suppliers, Purchase Orders & GRNs
+          Suppliers and purchases
         </h1>
         <p className="mt-1 text-sm text-ink-600">
-          Manage supplier profiles, purchase orders, goods received notes, supplier invoices, and balances due.
+          Who you buy from, what you ordered and what you owe.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-sage-200 pb-3">
         {[
           { id: 'suppliers', label: `Suppliers (${suppliers.length})` },
-          { id: 'purchases', label: `Purchase Orders & GRNs (${purchases.length})` },
-          { id: 'payments', label: `Supplier Payments (${payments.length})` },
+          { id: 'purchases', label: `Purchases (${purchases.length})` },
+          { id: 'payments', label: `Payments (${payments.length})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -692,7 +750,7 @@ export function SuppliersPurchasesManager({
                       <td className="px-4 py-3 text-ink-600">{s.contactPerson} · {s.phone}</td>
                       <td className="px-4 py-3 text-ink-600">{s.location || '—'}</td>
                       <td className="px-4 py-3 text-ink-600">{s.creditTerms || 'Cash on delivery'}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-forest-900">
+                      <td className="px-4 py-3 text-right tabular-nums font-semibold text-forest-900">
                         {formatUgx(Number(s.balanceUgx ?? 0))}
                       </td>
                     </tr>
@@ -728,7 +786,7 @@ export function SuppliersPurchasesManager({
               {poDraftLines.length > 0 && (
                 <div className="rounded border border-sage-200 bg-sage-50/50 p-3 text-xs space-y-1">
                   {poDraftLines.map((l, idx) => (
-                    <div key={idx} className="flex justify-between font-mono tabular-nums">
+                    <div key={idx} className="flex justify-between tabular-nums">
                       <span>{l.name} × {l.quantityOrdered}</span>
                       <span>{formatUgx(l.quantityOrdered * l.unitCostUgx)}</span>
                     </div>
@@ -759,12 +817,12 @@ export function SuppliersPurchasesManager({
                     <tr key={po.id}>
                       <td className="px-4 py-3 font-mono">
                         {po.referenceNumber}
-                        {po.grnNumber ? <span className="block text-[10px] text-forest-800">{po.grnNumber}</span> : null}
+                        {po.grnNumber ? <span className="block text-xs text-forest-800">{po.grnNumber}</span> : null}
                       </td>
                       <td className="px-4 py-3">{po.supplierName || '—'}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums">{po.purchaseDate}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">{formatUgx(Number(po.totalUgx))}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(Number(po.amountPaidUgx ?? 0))}</td>
+                      <td className="px-4 py-3 tabular-nums">{po.purchaseDate}</td>
+                      <td className="px-4 py-3 text-right tabular-nums font-semibold">{formatUgx(Number(po.totalUgx))}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatUgx(Number(po.amountPaidUgx ?? 0))}</td>
                       <td className="px-4 py-3 capitalize">{po.status} · {po.paymentStatus || 'unpaid'}</td>
                       <td className="px-4 py-3 text-right">
                         {canManagePurchases && po.status !== 'received' && (
@@ -823,7 +881,7 @@ export function SuppliersPurchasesManager({
                   {!isOnline ? 'Queue Offline Payment' : 'Record Payment'}
                 </Button>
                 {['bank', 'mtn_momo', 'airtel_money', 'card'].includes(payMethod) && (
-                  <span className="text-[11px] text-gold-800">
+                  <span className="text-xs text-gold-800">
                     Electronic payments start pending verification before reducing balances due.
                   </span>
                 )}
@@ -853,16 +911,16 @@ export function SuppliersPurchasesManager({
                     const alreadyReversed = payments.some((row) => row.reversedSupplierPaymentId === p.id);
                     return (
                       <tr key={p.id}>
-                        <td className="px-4 py-3 font-mono tabular-nums">
+                        <td className="px-4 py-3 tabular-nums">
                           {p.paymentDate}
-                          {p.isOffline ? <span className="block text-[10px] text-ink-500">Offline</span> : null}
+                          {p.isOffline ? <span className="block text-xs text-ink-500">Offline</span> : null}
                         </td>
                         <td className="px-4 py-3 font-medium">{p.supplierName || '—'}</td>
                         <td className="px-4 py-3 font-mono text-ink-600">{p.purchaseRef || '—'}</td>
                         <td className="px-4 py-3 capitalize">{p.paymentMethod.replace('_', ' ')}</td>
                         <td className="px-4 py-3 font-mono text-ink-600">
                           {p.reference || '—'}
-                          {p.reversalReason ? <span className="block text-[10px] font-sans text-red-700">{p.reversalReason}</span> : null}
+                          {p.reversalReason ? <span className="block text-xs font-sans text-red-700">{p.reversalReason}</span> : null}
                         </td>
                         <td className="px-4 py-3">
                           {p.isReversal ? (
@@ -881,7 +939,7 @@ export function SuppliersPurchasesManager({
                             <span className="text-gold-800 font-medium">Pending Verification</span>
                           )}
                         </td>
-                        <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${Number(p.amountUgx) < 0 ? 'text-red-700' : 'text-ink-900'}`}>
+                        <td className={`px-4 py-3 text-right tabular-nums font-semibold ${Number(p.amountUgx) < 0 ? 'text-red-700' : 'text-ink-900'}`}>
                           {formatUgx(Number(p.amountUgx))}
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -893,7 +951,7 @@ export function SuppliersPurchasesManager({
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    className="h-7 px-2 text-[11px] text-forest-800"
+                                    className="h-7 px-2 text-xs text-forest-800"
                                     onClick={() => void verifySupplierPayment(p.id, 'verified')}
                                   >
                                     Verify
@@ -902,7 +960,7 @@ export function SuppliersPurchasesManager({
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    className="h-7 px-2 text-[11px] text-red-700"
+                                    className="h-7 px-2 text-xs text-red-700"
                                     onClick={() => void verifySupplierPayment(p.id, 'rejected')}
                                   >
                                     Reject
@@ -914,7 +972,7 @@ export function SuppliersPurchasesManager({
                                   type="button"
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 px-2 text-[11px] text-red-700"
+                                  className="h-7 px-2 text-xs text-red-700"
                                   onClick={() => {
                                     setReverseTarget(p);
                                     setReverseReason('');
@@ -938,7 +996,7 @@ export function SuppliersPurchasesManager({
       )}
 
       {grnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitGrn(e)} className="w-full max-w-2xl rounded-lg border border-sage-200 bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">
@@ -980,11 +1038,11 @@ export function SuppliersPurchasesManager({
               <Button type="submit">Post GRN & Create Batches</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {reverseTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitReversePayment(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">Reverse Supplier Payment</h2>
@@ -1011,28 +1069,35 @@ export function SuppliersPurchasesManager({
               <Button type="submit" disabled={payBusy || reverseReason.trim().length < 3}>Post Reversal</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );
 }
 
 export function PharmacyReportsView() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = clinicToday();
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
   const [reportTab, setReportTab] = useState<'daily' | 'monthly' | 'products' | 'margins' | 'valuation' | 'expiry' | 'purchases' | 'cashiers'>('daily');
   const [data, setData] = useState<PharmacyReportsBundle | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const tables = useRef<HTMLElement>(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const res = await authFetch(`/api/pharmacy/reports?from=${from}&to=${to}`);
       if (res.ok) {
         const d = (await res.json()) as { reports: PharmacyReportsBundle };
         setData(d.reports);
+      } else {
+        setFailed(true);
       }
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -1045,14 +1110,6 @@ export function PharmacyReportsView() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Pharmacy, Sales & Stock Reports
-          </h1>
-          <p className="mt-1 text-sm text-ink-600">
-            Daily sales, monthly sales, product performance, gross margins, stock valuation, expiry, purchases, and cashier reports.
-          </p>
-        </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
             <Label htmlFor="rep-from">From</Label>
@@ -1062,6 +1119,10 @@ export function PharmacyReportsView() {
             <Label htmlFor="rep-to">To</Label>
             <Input id="rep-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 text-xs" />
           </div>
+          <Button variant="outline" disabled={!data} onClick={() => exportTables(tables.current, `stock-${reportTab}-${from}-to-${to}`)}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export
+          </Button>
           <Button type="button" variant="outline" onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print
@@ -1096,12 +1157,12 @@ export function PharmacyReportsView() {
         ))}
       </div>
 
-      {loading || !data ? (
+      {loading || failed || !data ? (
         <div className="rounded-lg border border-sage-200 bg-white p-10 text-center text-sm text-ink-500">
-          Loading reports…
+          {loading ? 'Loading…' : 'The report could not be loaded. Check your connection and change a date to try again.'}
         </div>
       ) : (
-        <section className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
+        <section ref={tables} className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
           {reportTab === 'daily' && (
             <table className="w-full text-left text-xs">
               <thead className="border-b border-sage-200 bg-sage-50 text-ink-600">
@@ -1109,7 +1170,7 @@ export function PharmacyReportsView() {
               </thead>
               <tbody className="divide-y divide-sage-100">
                 {data.dailySales.length === 0 ? <tr><td colSpan={4} className="px-4 py-8 text-center text-ink-500">No sales in selected range.</td></tr> : data.dailySales.map((d) => (
-                  <tr key={d.date}><td className="px-4 py-3 font-mono tabular-nums">{d.date}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{d.invoices}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(d.discountsUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">{formatUgx(d.revenueUgx)}</td></tr>
+                  <tr key={d.date}><td className="px-4 py-3 tabular-nums">{d.date}</td><td className="px-4 py-3 text-right tabular-nums">{d.invoices}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(d.discountsUgx)}</td><td className="px-4 py-3 text-right tabular-nums font-semibold">{formatUgx(d.revenueUgx)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -1121,7 +1182,7 @@ export function PharmacyReportsView() {
               </thead>
               <tbody className="divide-y divide-sage-100">
                 {data.monthlySales.length === 0 ? <tr><td colSpan={3} className="px-4 py-8 text-center text-ink-500">No sales in selected range.</td></tr> : data.monthlySales.map((m) => (
-                  <tr key={m.month}><td className="px-4 py-3 font-mono tabular-nums">{m.month}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{m.invoices}</td><td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">{formatUgx(m.revenueUgx)}</td></tr>
+                  <tr key={m.month}><td className="px-4 py-3 tabular-nums">{m.month}</td><td className="px-4 py-3 text-right tabular-nums">{m.invoices}</td><td className="px-4 py-3 text-right tabular-nums font-semibold">{formatUgx(m.revenueUgx)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -1133,25 +1194,25 @@ export function PharmacyReportsView() {
               </thead>
               <tbody className="divide-y divide-sage-100">
                 {data.productPerformance.length === 0 ? <tr><td colSpan={5} className="px-4 py-8 text-center text-ink-500">No product sales in selected range.</td></tr> : data.productPerformance.map((p, idx) => (
-                  <tr key={idx}><td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{p.qtySold}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(p.revenueUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">{formatUgx(p.grossMarginUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{p.marginPct}%</td></tr>
+                  <tr key={idx}><td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3 text-right tabular-nums">{p.qtySold}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(p.revenueUgx)}</td><td className="px-4 py-3 text-right tabular-nums font-semibold">{formatUgx(p.grossMarginUgx)}</td><td className="px-4 py-3 text-right tabular-nums">{p.marginPct}%</td></tr>
                 ))}
               </tbody>
             </table>
           )}
           {reportTab === 'margins' && (
             <div className="grid gap-4 p-6 sm:grid-cols-4">
-              <div><p className="text-xs text-ink-500">Sales Revenue</p><p className="mt-1 font-mono text-xl font-bold tabular-nums">{formatUgx(data.grossMarginSummary.revenueUgx)}</p></div>
-              <div><p className="text-xs text-ink-500">Cost of Goods</p><p className="mt-1 font-mono text-xl font-bold tabular-nums">{formatUgx(data.grossMarginSummary.costUgx)}</p></div>
-              <div><p className="text-xs text-ink-500">Gross Profit</p><p className="mt-1 font-mono text-xl font-bold text-forest-900 tabular-nums">{formatUgx(data.grossMarginSummary.grossProfitUgx)}</p></div>
-              <div><p className="text-xs text-ink-500">Gross Margin %</p><p className="mt-1 font-mono text-xl font-bold text-forest-900 tabular-nums">{data.grossMarginSummary.marginPct}%</p></div>
+              <div><p className="text-xs text-ink-500">Sales Revenue</p><p className="mt-1 text-xl font-bold tabular-nums">{formatUgx(data.grossMarginSummary.revenueUgx)}</p></div>
+              <div><p className="text-xs text-ink-500">Cost of Goods</p><p className="mt-1 text-xl font-bold tabular-nums">{formatUgx(data.grossMarginSummary.costUgx)}</p></div>
+              <div><p className="text-xs text-ink-500">Gross Profit</p><p className="mt-1 text-xl font-bold text-forest-900 tabular-nums">{formatUgx(data.grossMarginSummary.grossProfitUgx)}</p></div>
+              <div><p className="text-xs text-ink-500">Gross Margin %</p><p className="mt-1 text-xl font-bold text-forest-900 tabular-nums">{data.grossMarginSummary.marginPct}%</p></div>
             </div>
           )}
           {reportTab === 'valuation' && (
             <div>
               <div className="grid gap-4 border-b border-sage-200 p-4 sm:grid-cols-3 text-xs">
-                <div><span className="text-ink-500">Cost Value</span><p className="font-mono text-base font-bold tabular-nums">{formatUgx(data.stockValuation.costValueUgx)}</p></div>
-                <div><span className="text-ink-500">Retail Value</span><p className="font-mono text-base font-bold text-forest-900 tabular-nums">{formatUgx(data.stockValuation.retailValueUgx)}</p></div>
-                <div><span className="text-ink-500">Potential Margin</span><p className="font-mono text-base font-bold tabular-nums">{formatUgx(data.stockValuation.potentialMarginUgx)}</p></div>
+                <div><span className="text-ink-500">Cost Value</span><p className="text-base font-bold tabular-nums">{formatUgx(data.stockValuation.costValueUgx)}</p></div>
+                <div><span className="text-ink-500">Retail Value</span><p className="text-base font-bold text-forest-900 tabular-nums">{formatUgx(data.stockValuation.retailValueUgx)}</p></div>
+                <div><span className="text-ink-500">Potential Margin</span><p className="text-base font-bold tabular-nums">{formatUgx(data.stockValuation.potentialMarginUgx)}</p></div>
               </div>
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-sage-200 bg-sage-50 text-ink-600">
@@ -1159,7 +1220,7 @@ export function PharmacyReportsView() {
                 </thead>
                 <tbody className="divide-y divide-sage-100">
                   {data.stockValuation.items.map((item) => (
-                    <tr key={item.id}><td className="px-4 py-3 font-mono">{item.sku}</td><td className="px-4 py-3 font-medium">{item.name}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{item.stockQty}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(item.costValueUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(item.retailValueUgx)}</td></tr>
+                    <tr key={item.id}><td className="px-4 py-3 ">{item.sku}</td><td className="px-4 py-3 font-medium">{item.name}</td><td className="px-4 py-3 text-right tabular-nums">{item.stockQty}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(item.costValueUgx)}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(item.retailValueUgx)}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -1172,7 +1233,7 @@ export function PharmacyReportsView() {
               </thead>
               <tbody className="divide-y divide-sage-100">
                 {data.expiryReport.batches.length === 0 ? <tr><td colSpan={5} className="px-4 py-8 text-center text-ink-500">No expired or near-expiry batches.</td></tr> : data.expiryReport.batches.map((b) => (
-                  <tr key={b.id}><td className="px-4 py-3 font-medium">{b.productName}</td><td className="px-4 py-3 font-mono">{b.batchNumber}</td><td className="px-4 py-3 font-mono tabular-nums">{b.expiryDate}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{b.quantityRemaining}</td><td className={`px-4 py-3 font-semibold ${b.isExpired ? 'text-red-700' : 'text-gold-800'}`}>{b.isExpired ? 'Expired' : `Near expiry (${b.daysToExpiry}d)`}</td></tr>
+                  <tr key={b.id}><td className="px-4 py-3 font-medium">{b.productName}</td><td className="px-4 py-3 ">{b.batchNumber}</td><td className="px-4 py-3 tabular-nums">{b.expiryDate}</td><td className="px-4 py-3 text-right tabular-nums">{b.quantityRemaining}</td><td className={`px-4 py-3 font-semibold ${b.isExpired ? 'text-red-700' : 'text-gold-800'}`}>{b.isExpired ? 'Expired' : `Near expiry (${b.daysToExpiry}d)`}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -1180,9 +1241,9 @@ export function PharmacyReportsView() {
           {reportTab === 'purchases' && (
             <div>
               <div className="grid gap-4 border-b border-sage-200 p-4 sm:grid-cols-3 text-xs">
-                <div><span className="text-ink-500">Total Purchased</span><p className="font-mono text-base font-bold tabular-nums">{formatUgx(data.purchaseReport.totalSpentUgx)}</p></div>
-                <div><span className="text-ink-500">Total Paid</span><p className="font-mono text-base font-bold text-forest-900 tabular-nums">{formatUgx(data.purchaseReport.totalPaidUgx)}</p></div>
-                <div><span className="text-ink-500">Balance Due</span><p className="font-mono text-base font-bold text-red-700 tabular-nums">{formatUgx(data.purchaseReport.totalBalanceUgx)}</p></div>
+                <div><span className="text-ink-500">Total Purchased</span><p className="text-base font-bold tabular-nums">{formatUgx(data.purchaseReport.totalSpentUgx)}</p></div>
+                <div><span className="text-ink-500">Total Paid</span><p className="text-base font-bold text-forest-900 tabular-nums">{formatUgx(data.purchaseReport.totalPaidUgx)}</p></div>
+                <div><span className="text-ink-500">Balance Due</span><p className="text-base font-bold text-red-700 tabular-nums">{formatUgx(data.purchaseReport.totalBalanceUgx)}</p></div>
               </div>
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-sage-200 bg-sage-50 text-ink-600">
@@ -1190,7 +1251,7 @@ export function PharmacyReportsView() {
                 </thead>
                 <tbody className="divide-y divide-sage-100">
                   {data.purchaseReport.orders.map((po) => (
-                    <tr key={po.id}><td className="px-4 py-3 font-mono">{po.referenceNumber}</td><td className="px-4 py-3">{po.supplierName || '—'}</td><td className="px-4 py-3 font-mono tabular-nums">{po.purchaseDate}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(Number(po.totalUgx))}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(Number(po.amountPaidUgx ?? 0))}</td><td className="px-4 py-3 capitalize">{po.status}</td></tr>
+                    <tr key={po.id}><td className="px-4 py-3 ">{po.referenceNumber}</td><td className="px-4 py-3">{po.supplierName || '—'}</td><td className="px-4 py-3 tabular-nums">{po.purchaseDate}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(Number(po.totalUgx))}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(Number(po.amountPaidUgx ?? 0))}</td><td className="px-4 py-3 capitalize">{po.status}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -1203,7 +1264,7 @@ export function PharmacyReportsView() {
               </thead>
               <tbody className="divide-y divide-sage-100">
                 {data.cashierReport.length === 0 ? <tr><td colSpan={7} className="px-4 py-8 text-center text-ink-500">No cashier transactions in selected range.</td></tr> : data.cashierReport.map((c) => (
-                  <tr key={c.cashierName}><td className="px-4 py-3 font-medium">{c.cashierName}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{c.invoices}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(c.cashUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(c.mobileMoneyUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(c.cardBankUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(c.creditUgx)}</td><td className="px-4 py-3 text-right font-mono tabular-nums font-bold">{formatUgx(c.totalUgx)}</td></tr>
+                  <tr key={c.cashierName}><td className="px-4 py-3 font-medium">{c.cashierName}</td><td className="px-4 py-3 text-right tabular-nums">{c.invoices}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(c.cashUgx)}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(c.mobileMoneyUgx)}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(c.cardBankUgx)}</td><td className="px-4 py-3 text-right tabular-nums">{formatUgx(c.creditUgx)}</td><td className="px-4 py-3 text-right tabular-nums font-bold">{formatUgx(c.totalUgx)}</td></tr>
                 ))}
               </tbody>
             </table>

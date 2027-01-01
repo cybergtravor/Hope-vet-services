@@ -8,9 +8,11 @@
  */
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
+  connectAuthEmulator,
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -18,6 +20,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { reportReachable, reportUnreachable } from './connectivity.ts';
 import { getDeviceId } from './offline-db.ts';
 
 // Guard against duplicate initialization during module re-evaluation.
@@ -25,6 +28,12 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 /** Shared Firebase Auth client instance. */
 export const auth = getAuth(app);
+
+// Opt-in for local development and automated tests only. Never set this variable in production.
+const authEmulatorUrl = import.meta.env['VITE_FIREBASE_AUTH_EMULATOR_URL'] as string | undefined;
+if (authEmulatorUrl && !auth.emulatorConfig) {
+  connectAuthEmulator(auth, authEmulatorUrl, { disableWarnings: true });
+}
 
 /** Google OAuth provider used for popup-based sign-in. */
 export const googleAuthProvider = new GoogleAuthProvider();
@@ -50,6 +59,11 @@ export const registerWithEmail = async (email: string, password: string, fullNam
 
 /** Sends a Firebase password reset email to the given address. */
 export const requestPasswordReset = (email: string) => sendPasswordResetEmail(auth, email);
+
+/** Emails the signed-in user a link that proves the address is theirs. */
+export const requestEmailVerification = async () => {
+  if (auth.currentUser) await sendEmailVerification(auth.currentUser);
+};
 
 /** Signs the current user out of Firebase Auth on this browser. */
 export const logOut = () => signOut(auth);
@@ -79,5 +93,12 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers });
+  try {
+    const res = await fetch(input, { ...init, headers });
+    reportReachable();
+    return res;
+  } catch (error) {
+    if (!init.signal?.aborted) reportUnreachable();
+    throw error;
+  }
 }

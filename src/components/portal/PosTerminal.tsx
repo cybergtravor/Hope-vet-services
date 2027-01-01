@@ -4,7 +4,8 @@
  * checkout, printable receipts (`BUSINESS` branding), customer returns, reconciliation flags,
  * and offline-first sale queueing backed by IndexedDB (`sales`, `saleItems`, `syncQueue`).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Overlay } from '@/src/components/ui/overlay.tsx';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
   Barcode,
@@ -19,6 +20,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useAuth } from '@/src/contexts/AuthContext.tsx';
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { BUSINESS } from '@/src/config/business.ts';
 import { authFetch } from '@/src/lib/firebase.ts';
 import { offlineDb } from '@/src/lib/offline-db.ts';
@@ -66,6 +69,10 @@ export function PosTerminal({
   canTransact: boolean;
   canManageReconciliation: boolean;
 }) {
+  const { profile, hasPermission } = useAuth();
+  const cashier = profile?.fullName || profile?.email || 'Staff';
+  const canApproveCredit =
+    hasPermission('finance.manage') || ['veterinarian', 'accountant'].includes(profile?.roleSlug ?? '');
   const [subTab, setSubTab] = useState<'terminal' | 'invoices' | 'returns' | 'reconciliation'>('terminal');
   const [catalog, setCatalog] = useState<PosProductRow[]>([]);
   const [categories, setCategories] = useState<ProductCategoryRow[]>([]);
@@ -86,7 +93,7 @@ export function PosTerminal({
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [orderDiscount, setOrderDiscount] = useState('0');
   const [amountTendered, setAmountTendered] = useState('');
-  const [creditApprovedBy, setCreditApprovedBy] = useState('');
+  const returnMutationId = useRef('');
   const [rxRef, setRxRef] = useState('');
   const [rxOverrideReason, setRxOverrideReason] = useState('');
   const [saleNotes, setSaleNotes] = useState('');
@@ -213,6 +220,10 @@ export function PosTerminal({
       });
       return;
     }
+    if (!(Number(prod.sellPriceUgx) > 0)) {
+      setNotice({ kind: 'err', text: `${prod.name} has no price yet. Set one under Shop products first.` });
+      return;
+    }
     const usableBatch = prod.availableBatches.find((b) => !b.isExpired && b.quantityRemaining > 0) ?? null;
     if (prod.stockQty <= 0 && isOnline) {
       setNotice({ kind: 'warn', text: `${prod.name} is currently out of stock.` });
@@ -290,17 +301,22 @@ export function PosTerminal({
       paymentReference: isElectronic ? paymentReference.trim() || undefined : undefined,
       discountUgx: discountVal,
       amountTenderedUgx: paymentMethod === 'credit' ? 0 : tenderedVal,
-      creditApprovedBy: paymentMethod === 'credit' ? creditApprovedBy.trim() || undefined : undefined,
       prescriptionId: rxRef.trim() ? Number(rxRef.trim()) || undefined : undefined,
       rxOverrideReason: rxOverrideReason.trim() || undefined,
       notes: saleNotes.trim() || undefined,
       isOfflineSale: !isOnline,
+      saleDate: clinicToday(),
       items: cart.map((l) => ({
         productId: l.product.id,
         batchId: l.batchId,
         pricingTier: l.pricingTier,
         quantity: l.quantity,
         discountUgx: l.discountUgx,
+        // If the sale is sent later, the server keeps the price the client was charged.
+        chargedUnitPriceUgx:
+          l.pricingTier === 'wholesale' && Number(l.product.wholesalePriceUgx) > 0
+            ? Number(l.product.wholesalePriceUgx)
+            : Number(l.product.sellPriceUgx ?? 0),
       })),
     };
 
@@ -321,74 +337,78 @@ export function PosTerminal({
       };
     });
 
+    const saveOnDevice = async () => {
+      await queueOfflineMutation('invoices', 'create', { ...payload, isOfflineSale: true }, mutationId);
+      const provisionalRef = `OFF-${mutationId.slice(0, 8).toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      await offlineDb.sales.put({
+        clientMutationId: mutationId,
+        invoiceNumber: provisionalRef,
+        customerId: customerId ? Number(customerId) : null,
+        customerName,
+        paymentMethod,
+        totalUgx: totalDue,
+        amountPaidUgx: paymentMethod === 'credit' ? 0 : totalDue,
+        changeUgx: changeDue,
+        cashierName: cashier,
+        isOffline: true,
+        syncState: 'pending',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      await offlineDb.saleItems.bulkPut(
+        cart.map((l, idx) => {
+          const unitPrice =
+            l.pricingTier === 'wholesale' && Number(l.product.wholesalePriceUgx) > 0
+              ? Number(l.product.wholesalePriceUgx)
+              : Number(l.product.sellPriceUgx ?? 0);
+          return {
+            clientMutationId: `${mutationId}-item-${idx}`,
+            saleMutationId: mutationId,
+            productId: l.product.id,
+            productName: l.product.name,
+            batchId: l.batchId ?? null,
+            quantity: l.quantity,
+            unitPriceUgx: unitPrice,
+            discountUgx: l.discountUgx,
+            lineTotalUgx: Math.max(0, unitPrice * l.quantity - l.discountUgx),
+            pricingTier: l.pricingTier,
+            updatedAt: nowIso,
+          };
+        }),
+      );
+      setReceiptDoc({
+        mode: paymentMethod === 'credit' ? 'invoice' : isElectronic ? 'pending' : 'receipt',
+        invoiceNumber: provisionalRef,
+        date: new Date().toLocaleString(),
+        customerName,
+        paymentMethod,
+        paymentReference: paymentReference.trim() || null,
+        subtotalUgx: subtotal,
+        discountUgx: discountVal,
+        totalUgx: totalDue,
+        tenderedUgx: tenderedVal,
+        changeUgx: changeDue,
+        cashierName: cashier,
+        isOffline: true,
+        items: receiptItems,
+      });
+      setCart([]);
+      setOrderDiscount('0');
+      setAmountTendered('');
+      setRxRef('');
+      setRxOverrideReason('');
+      setSaleNotes('');
+      setPaymentReference('');
+      setNotice({
+        kind: 'warn',
+        text: `Saved on this device as ${provisionalRef}. The clinic’s server has not received it yet.${isElectronic ? ' The payment still has to be checked.' : ''}`,
+      });
+    };
+
     try {
       if (!isOnline) {
-        await queueOfflineMutation('invoices', 'create', payload, mutationId);
-        const provisionalRef = `OFF-${mutationId.slice(0, 8).toUpperCase()}`;
-        const nowIso = new Date().toISOString();
-        await offlineDb.sales.put({
-          clientMutationId: mutationId,
-          invoiceNumber: provisionalRef,
-          customerId: customerId ? Number(customerId) : null,
-          customerName,
-          paymentMethod,
-          totalUgx: totalDue,
-          amountPaidUgx: paymentMethod === 'credit' ? 0 : totalDue,
-          changeUgx: changeDue,
-          cashierName: 'Offline Terminal',
-          isOffline: true,
-          syncState: 'pending',
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        });
-        await offlineDb.saleItems.bulkPut(
-          cart.map((l, idx) => {
-            const unitPrice =
-              l.pricingTier === 'wholesale' && Number(l.product.wholesalePriceUgx) > 0
-                ? Number(l.product.wholesalePriceUgx)
-                : Number(l.product.sellPriceUgx ?? 0);
-            return {
-              clientMutationId: `${mutationId}-item-${idx}`,
-              saleMutationId: mutationId,
-              productId: l.product.id,
-              productName: l.product.name,
-              batchId: l.batchId ?? null,
-              quantity: l.quantity,
-              unitPriceUgx: unitPrice,
-              discountUgx: l.discountUgx,
-              lineTotalUgx: Math.max(0, unitPrice * l.quantity - l.discountUgx),
-              pricingTier: l.pricingTier,
-              updatedAt: nowIso,
-            };
-          }),
-        );
-        setReceiptDoc({
-          mode: paymentMethod === 'credit' ? 'invoice' : isElectronic ? 'pending' : 'receipt',
-          invoiceNumber: provisionalRef,
-          date: new Date().toLocaleString(),
-          customerName,
-          paymentMethod,
-          paymentReference: paymentReference.trim() || null,
-          subtotalUgx: subtotal,
-          discountUgx: discountVal,
-          totalUgx: totalDue,
-          tenderedUgx: tenderedVal,
-          changeUgx: changeDue,
-          cashierName: 'Offline Terminal',
-          isOffline: true,
-          items: receiptItems,
-        });
-        setCart([]);
-        setOrderDiscount('0');
-        setAmountTendered('');
-        setRxRef('');
-        setRxOverrideReason('');
-        setSaleNotes('');
-        setPaymentReference('');
-        setNotice({
-          kind: 'warn',
-          text: `Saved offline as ${provisionalRef}.${isElectronic ? ' Electronic payment will sync as pending verification.' : ''} It will sync automatically without duplicates when back online.`,
-        });
+        await saveOnDevice();
         return;
       }
 
@@ -426,7 +446,6 @@ export function PosTerminal({
       setCart([]);
       setOrderDiscount('0');
       setAmountTendered('');
-      setCreditApprovedBy('');
       setRxRef('');
       setRxOverrideReason('');
       setSaleNotes('');
@@ -434,12 +453,21 @@ export function PosTerminal({
       setNotice({
         kind: isPendingElectronic ? 'warn' : 'ok',
         text: isPendingElectronic
-          ? `Sale ${data.invoice.invoiceNumber} recorded — electronic payment is pending verification in Finance.`
-          : `Sale completed — ${data.invoice.invoiceNumber}.`,
+          ? `Sale ${data.invoice.invoiceNumber} recorded. Check that the money arrived, then confirm it under Invoices and payments.`
+          : `Sale ${data.invoice.invoiceNumber} completed.`,
       });
       void loadData();
     } catch {
-      setNotice({ kind: 'err', text: 'Network error during checkout. Switch offline or retry.' });
+      // No answer: the sale may or may not have arrived. Saving it under the same ID lets the
+      // server recognise it later, so it is never recorded twice.
+      try {
+        await saveOnDevice();
+      } catch {
+        setNotice({
+          kind: 'err',
+          text: 'The sale was not saved. Check the connection, then look under Sales before you try again.',
+        });
+      }
     } finally {
       setCheckingOut(false);
     }
@@ -454,6 +482,7 @@ export function PosTerminal({
     setReturnReason('');
     setReturnMethod('cash');
     setReturnRestock(true);
+    returnMutationId.current = createMutationId();
     setReturnTarget(inv);
   };
 
@@ -462,17 +491,7 @@ export function PosTerminal({
     if (!returnTarget) return;
     const selected = returnTarget.items
       .filter((i) => (returnQtys[i.id] ?? 0) > 0)
-      .map((i) => {
-        const q = Math.min(i.quantity, returnQtys[i.id] ?? 0);
-        const perUnit = i.quantity > 0 ? Number(i.lineTotalUgx) / i.quantity : 0;
-        return {
-          productId: i.productId,
-          batchId: i.batchId,
-          description: i.description,
-          quantity: q,
-          refundUgx: Math.round(perUnit * q),
-        };
-      });
+      .map((i) => ({ invoiceItemId: i.id, quantity: Math.min(i.quantity, returnQtys[i.id] ?? 0) }));
     if (selected.length === 0) {
       setNotice({ kind: 'warn', text: 'Enter a return quantity for at least one line item.' });
       return;
@@ -482,6 +501,7 @@ export function PosTerminal({
       const res = await authFetch(`/api/pos/invoices/${returnTarget.id}/return`, {
         method: 'POST',
         body: JSON.stringify({
+          clientMutationId: returnMutationId.current,
           reason: returnReason.trim(),
           refundMethod: returnMethod,
           restock: returnRestock,
@@ -499,6 +519,8 @@ export function PosTerminal({
       });
       setReturnTarget(null);
       void loadData();
+    } catch {
+      setNotice({ kind: 'err', text: 'The server did not answer. Press the button again; the return will not be recorded twice.' });
     } finally {
       setSavingReturn(false);
     }
@@ -521,16 +543,16 @@ export function PosTerminal({
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Point of Sale
+            Point of sale
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Fast barcode checkout, retail and wholesale pricing, offline sales queue, receipts, and returns.
+            Sell, print receipts and take returns.
           </p>
         </div>
         {!isOnline && (
           <div className="inline-flex items-center gap-2 rounded-md border border-gold-400 bg-gold-50 px-3 py-1.5 text-xs font-medium text-gold-900">
             <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-            Offline mode — sales queue locally
+            Offline. Sales are saved on this device.
           </div>
         )}
       </div>
@@ -538,10 +560,10 @@ export function PosTerminal({
       {/* Sub-navigation */}
       <div className="flex flex-wrap gap-2 border-b border-sage-200 pb-3 print:hidden">
         {[
-          { id: 'terminal', label: 'POS Checkout' },
-          { id: 'invoices', label: `Sales & Invoices (${invoices.length})` },
-          { id: 'returns', label: `Returns & Refunds (${returnsList.length})` },
-          { id: 'reconciliation', label: `Offline Warnings (${flaggedInvoices.length})` },
+          { id: 'terminal', label: 'Sell' },
+          { id: 'invoices', label: `Sales (${invoices.length})` },
+          { id: 'returns', label: `Returns (${returnsList.length})` },
+          { id: 'reconciliation', label: `To check (${flaggedInvoices.length})` },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -618,20 +640,20 @@ export function PosTerminal({
               <button
                 type="button"
                 onClick={() => setActiveCategory('all')}
-                className={`rounded-md px-2.5 py-1.5 text-[11px] font-medium ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
                   activeCategory === 'all'
                     ? 'bg-forest-800 text-white'
                     : 'border border-sage-200 bg-white text-ink-700 hover:bg-sage-50'
                 }`}
               >
-                All Categories
+                All
               </button>
               {categories.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => setActiveCategory(cat.name)}
-                  className={`rounded-md px-2.5 py-1.5 text-[11px] font-medium ${
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
                     activeCategory === cat.name
                       ? 'bg-forest-800 text-white'
                       : 'border border-sage-200 bg-white text-ink-700 hover:bg-sage-50'
@@ -644,11 +666,11 @@ export function PosTerminal({
 
             {loading ? (
               <div className="rounded-lg border border-sage-200 bg-white p-10 text-center text-sm text-ink-500">
-                Loading POS catalogue…
+                Loading products…
               </div>
             ) : filteredProducts.length === 0 ? (
               <div className="rounded-lg border border-sage-200 bg-white p-10 text-center text-sm text-ink-500">
-                No matching products found. Register items in Pharmacy or Veterinary Shop first.
+                No product matches. Add products under Pharmacy or Shop products.
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -668,7 +690,7 @@ export function PosTerminal({
                       }`}
                     >
                       <div>
-                        <p className="text-[11px] text-ink-500">
+                        <p className="text-xs text-ink-500">
                           {prod.category} · <span className="font-mono">{prod.sku}</span>
                         </p>
                         <h3 className="mt-1 font-display text-sm font-semibold text-ink-900 line-clamp-2">
@@ -677,21 +699,21 @@ export function PosTerminal({
                       </div>
                       <div className="mt-3 space-y-1">
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-mono text-sm font-bold text-forest-900 tabular-nums">
-                            {formatUgx(Number(prod.sellPriceUgx ?? 0))}
+                          <span className="text-sm font-bold text-forest-900 tabular-nums">
+                            {Number(prod.sellPriceUgx) > 0 ? formatUgx(Number(prod.sellPriceUgx)) : 'No price yet'}
                           </span>
-                          <span className="font-mono text-[11px] text-ink-600 tabular-nums">
+                          <span className="text-xs text-ink-600 tabular-nums">
                             {prod.stockQty} in stock
                           </span>
                         </div>
-                        <p className="text-[11px] text-ink-500">
+                        <p className="text-xs text-ink-500">
                           {expired
-                            ? 'Expired — blocked from sale'
+                            ? 'Expired, cannot be sold'
                             : [
-                                prod.requiresPrescription ? 'Rx required' : 'OTC',
+                                prod.requiresPrescription ? 'Prescription only' : null,
                                 nearExpiry ? 'Near expiry' : null,
                                 Number(prod.wholesalePriceUgx) > 0
-                                  ? `WS: ${formatUgx(Number(prod.wholesalePriceUgx))}`
+                                  ? `Wholesale ${formatUgx(Number(prod.wholesalePriceUgx))}`
                                   : null,
                               ]
                                 .filter(Boolean)
@@ -708,7 +730,7 @@ export function PosTerminal({
           {/* Right: Cart & Payment */}
           <form
             onSubmit={(e) => void handleCheckout(e)}
-            className="flex flex-col rounded-lg border border-sage-200 bg-white p-5 space-y-4 h-fit sticky top-20"
+            className="flex flex-col rounded-lg border border-sage-200 bg-white p-5 space-y-4 h-fit xl:sticky xl:top-20"
           >
             <div className="flex items-center justify-between border-b border-sage-100 pb-3">
               <div className="flex items-center gap-2">
@@ -730,7 +752,7 @@ export function PosTerminal({
 
             {cart.length === 0 ? (
               <p className="py-6 text-center text-xs text-ink-500">
-                Scan a barcode or click any product to add it to the cart.
+                Scan a barcode or choose a product.
               </p>
             ) : (
               <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
@@ -745,7 +767,7 @@ export function PosTerminal({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-ink-900 truncate">{line.product.name}</p>
-                          <p className="text-[11px] font-mono text-ink-500 tabular-nums">
+                          <p className="text-xs text-ink-500 tabular-nums">
                             {formatUgx(unitPrice)} / {line.product.unit}
                           </p>
                         </div>
@@ -775,7 +797,7 @@ export function PosTerminal({
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span className="px-2 font-mono text-xs tabular-nums">{line.quantity}</span>
+                          <span className="px-2 text-xs tabular-nums">{line.quantity}</span>
                           <button
                             type="button"
                             onClick={() =>
@@ -804,7 +826,7 @@ export function PosTerminal({
                             )
                           }
                           aria-label="Pricing tier"
-                          className="rounded border border-sage-300 bg-white px-2 py-1 text-[11px]"
+                          className="rounded border border-sage-300 bg-white px-2 py-1 text-xs"
                         >
                           <option value="retail">Retail</option>
                           <option value="wholesale" disabled={!(Number(line.product.wholesalePriceUgx) > 0)}>
@@ -812,7 +834,7 @@ export function PosTerminal({
                           </option>
                         </select>
 
-                        <span className="font-mono text-xs font-semibold text-forest-900 tabular-nums">
+                        <span className="text-xs font-semibold text-forest-900 tabular-nums">
                           {formatUgx(lineTotal)}
                         </span>
                       </div>
@@ -832,7 +854,7 @@ export function PosTerminal({
                             );
                           }}
                           aria-label="Batch selection"
-                          className="w-full rounded border border-sage-200 bg-white px-2 py-1 text-[11px] font-mono"
+                          className="w-full rounded border border-sage-200 bg-white px-2 py-1 text-xs font-mono"
                         >
                           <option value="">Auto batch</option>
                           {line.product.availableBatches.map((b) => (
@@ -869,19 +891,19 @@ export function PosTerminal({
 
               {cartHasRx && (
                 <div className="rounded-md border border-gold-300 bg-gold-50 p-3 space-y-2">
-                  <p className="text-[11px] font-semibold text-gold-900">
-                    Cart contains prescription-only medicine
+                  <p className="text-xs font-semibold text-gold-900">
+                    This sale includes a prescription-only medicine
                   </p>
                   <Input
                     value={rxRef}
                     onChange={(e) => setRxRef(e.target.value)}
-                    placeholder="Prescription ID (optional)"
+                    placeholder="Prescription number"
                     className="h-8 text-xs bg-white"
                   />
                   <Input
                     value={rxOverrideReason}
                     onChange={(e) => setRxOverrideReason(e.target.value)}
-                    placeholder="Vet / pharmacist authorisation note"
+                    placeholder="Clinical reason (vet only, if no prescription)"
                     className="h-8 text-xs bg-white"
                   />
                 </div>
@@ -897,8 +919,9 @@ export function PosTerminal({
                     className="h-9 w-full rounded-md border border-sage-300 bg-white px-2 text-xs"
                   >
                     {PAYMENT_METHODS.map((m) => (
-                      <option key={m.value} value={m.value}>
+                      <option key={m.value} value={m.value} disabled={m.value === 'credit' && !canApproveCredit}>
                         {m.label}
+                        {m.value === 'credit' && !canApproveCredit ? ' (vet or accountant only)' : ''}
                       </option>
                     ))}
                   </select>
@@ -917,16 +940,9 @@ export function PosTerminal({
               </div>
 
               {paymentMethod === 'credit' ? (
-                <div className="space-y-1">
-                  <Label htmlFor="pos-credit-approver">Credit approved by</Label>
-                  <Input
-                    id="pos-credit-approver"
-                    value={creditApprovedBy}
-                    onChange={(e) => setCreditApprovedBy(e.target.value)}
-                    placeholder="Manager or accountant name"
-                    className="h-9 text-xs"
-                  />
-                </div>
+                <p className="rounded-md bg-sage-100 p-3 text-sm text-ink-800">
+                  The client owes the full amount. This sale is recorded as approved by {cashier}.
+                </p>
               ) : (
                 <div className="space-y-1">
                   <Label htmlFor="pos-tendered">Amount tendered (UGX)</Label>
@@ -944,7 +960,7 @@ export function PosTerminal({
 
               {['mtn_momo', 'airtel_money', 'bank', 'card'].includes(paymentMethod) && (
                 <div className="space-y-1.5 rounded-md border border-gold-300 bg-gold-50 p-2.5">
-                  <Label htmlFor="pos-pay-ref" className="text-[11px] text-gold-900">
+                  <Label htmlFor="pos-pay-ref" className="text-xs text-gold-900">
                     Transaction / Reference ID
                   </Label>
                   <Input
@@ -954,8 +970,8 @@ export function PosTerminal({
                     placeholder="e.g. MM-83920412"
                     className="h-8 bg-white font-mono text-xs"
                   />
-                  <p className="text-[10px] text-gold-900">
-                    Recorded as pending verification. Official paid receipt issues once verified in Finance.
+                  <p className="text-xs text-gold-900">
+                    The payment is recorded, not confirmed. Someone must check that the money arrived, under Invoices and payments.
                   </p>
                 </div>
               )}
@@ -974,20 +990,20 @@ export function PosTerminal({
               <div className="rounded-md bg-sage-50 p-3 space-y-1 text-xs">
                 <div className="flex justify-between">
                   <span className="text-ink-600">Subtotal</span>
-                  <span className="font-mono tabular-nums">{formatUgx(subtotal)}</span>
+                  <span className="tabular-nums">{formatUgx(subtotal)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-ink-600">Discount</span>
-                  <span className="font-mono tabular-nums">-{formatUgx(discountVal)}</span>
+                  <span className="tabular-nums">-{formatUgx(discountVal)}</span>
                 </div>
                 <div className="flex justify-between border-t border-sage-200 pt-1.5 font-semibold text-sm text-forest-900">
-                  <span>Total Due</span>
-                  <span className="font-mono tabular-nums">{formatUgx(totalDue)}</span>
+                  <span>Total due</span>
+                  <span className="tabular-nums">{formatUgx(totalDue)}</span>
                 </div>
                 {paymentMethod !== 'credit' && (
                   <div className="flex justify-between text-ink-700">
                     <span>Change</span>
-                    <span className="font-mono tabular-nums font-semibold">{formatUgx(changeDue)}</span>
+                    <span className="tabular-nums font-semibold">{formatUgx(changeDue)}</span>
                   </div>
                 )}
               </div>
@@ -1000,10 +1016,10 @@ export function PosTerminal({
                 {checkingOut
                   ? 'Processing…'
                   : !isOnline
-                    ? 'Save Offline Sale & Print Receipt'
+                    ? 'Save sale on this device'
                     : paymentMethod === 'credit'
-                      ? 'Issue Credit Invoice'
-                      : 'Complete Sale & Print Receipt'}
+                      ? 'Record credit sale'
+                      : 'Complete sale'}
               </Button>
             </div>
           </form>
@@ -1028,7 +1044,7 @@ export function PosTerminal({
               {invoices.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-ink-500">
-                    No POS sales or invoices recorded yet.
+                    No sales yet.
                   </td>
                 </tr>
               ) : (
@@ -1038,10 +1054,10 @@ export function PosTerminal({
                       {inv.invoiceNumber}
                       {inv.isOfflineSale ? ' (Offline)' : ''}
                     </td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-ink-600">{inv.issueDate}</td>
+                    <td className="px-4 py-3 tabular-nums text-ink-600">{inv.issueDate}</td>
                     <td className="px-4 py-3 text-ink-900">{inv.customerName || 'Walk-in'}</td>
                     <td className="px-4 py-3 capitalize text-ink-600">{inv.paymentMethod.replace('_', ' ')}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold">
                       {formatUgx(Number(inv.totalUgx))}
                     </td>
                     <td className="px-4 py-3 capitalize text-forest-800">{inv.status}</td>
@@ -1119,7 +1135,7 @@ export function PosTerminal({
               {returnsList.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-ink-500">
-                    No customer returns or refunds recorded.
+                    No returns yet.
                   </td>
                 </tr>
               ) : (
@@ -1127,10 +1143,10 @@ export function PosTerminal({
                   <tr key={r.id}>
                     <td className="px-4 py-3 font-mono font-medium">{r.returnNumber}</td>
                     <td className="px-4 py-3 font-mono text-ink-600">{r.invoiceNumber || `#${r.invoiceId}`}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums">{r.returnDate}</td>
+                    <td className="px-4 py-3 tabular-nums">{r.returnDate}</td>
                     <td className="px-4 py-3">{r.reason}</td>
                     <td className="px-4 py-3 capitalize">{r.refundMethod.replace('_', ' ')}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold">
                       {formatUgx(Number(r.refundAmountUgx))}
                     </td>
                     <td className="px-4 py-3">{r.restocked ? 'Yes' : 'No'}</td>
@@ -1147,7 +1163,7 @@ export function PosTerminal({
           {flaggedInvoices.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-sm text-ink-600">
               <CheckCircle2 className="h-6 w-6 text-forest-700" aria-hidden="true" />
-              <p>No offline stock reconciliation warnings. All synced sales matched available inventory.</p>
+              <p>Nothing to check. Every sale matched the stock.</p>
             </div>
           ) : (
             <table className="w-full text-left text-xs">
@@ -1155,7 +1171,7 @@ export function PosTerminal({
                 <tr>
                   <th className="px-4 py-3">Invoice</th>
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Discrepancy Details</th>
+                  <th className="px-4 py-3">What to check</th>
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
@@ -1163,7 +1179,7 @@ export function PosTerminal({
                 {flaggedInvoices.map((inv) => (
                   <tr key={inv.id} className="bg-gold-50/40">
                     <td className="px-4 py-3 font-mono font-semibold text-ink-900">{inv.invoiceNumber}</td>
-                    <td className="px-4 py-3 font-mono tabular-nums">{inv.issueDate}</td>
+                    <td className="px-4 py-3 tabular-nums">{inv.issueDate}</td>
                     <td className="px-4 py-3 text-gold-900">
                       <span className="inline-flex items-start gap-1.5">
                         <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
@@ -1178,7 +1194,7 @@ export function PosTerminal({
                           variant="outline"
                           onClick={() => void resolveReconciliation(inv.id)}
                         >
-                          Mark Reconciled
+                          Mark as checked
                         </Button>
                       )}
                     </td>
@@ -1192,21 +1208,21 @@ export function PosTerminal({
 
       {/* Printable Receipt / Invoice Modal */}
       {receiptDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
           <div className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 print:border-0 print:max-w-full print:shadow-none">
             <div className="text-center border-b border-sage-200 pb-3">
               <h2 className="font-display text-lg font-bold text-forest-900">{BUSINESS.name}</h2>
-              <p className="text-[11px] text-ink-600">{BUSINESS.location}</p>
-              <p className="text-[11px] font-mono text-ink-600">
+              <p className="text-xs text-ink-600">{BUSINESS.location}</p>
+              <p className="text-xs font-mono text-ink-600">
                 {BUSINESS.phones[0].display} · {BUSINESS.phones[1].display}
               </p>
               <p className={`mt-2 text-xs font-semibold uppercase tracking-wider ${receiptDoc.mode === 'pending' ? 'text-gold-800' : 'text-ink-900'}`}>
                 {receiptDoc.mode === 'invoice'
-                  ? 'Customer Invoice'
+                  ? 'Invoice'
                   : receiptDoc.mode === 'pending'
-                    ? 'Invoice — Payment Pending Verification'
-                    : 'Official Sales Receipt'}
-                {receiptDoc.isOffline ? ' (Offline)' : ''}
+                    ? 'Payment not yet confirmed'
+                    : 'Sales receipt'}
+                {receiptDoc.isOffline ? ' (saved offline)' : ''}
               </p>
             </div>
             <div className="text-xs space-y-1 text-ink-700">
@@ -1233,11 +1249,11 @@ export function PosTerminal({
                     <td className="py-1.5">
                       {item.description}
                       {item.batch ? (
-                        <span className="block text-[10px] font-mono text-ink-500">Batch: {item.batch}</span>
+                        <span className="block text-xs font-mono text-ink-500">Batch: {item.batch}</span>
                       ) : null}
                     </td>
-                    <td className="py-1.5 text-right font-mono tabular-nums">{item.qty}</td>
-                    <td className="py-1.5 text-right font-mono tabular-nums">{formatUgx(item.total)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{item.qty}</td>
+                    <td className="py-1.5 text-right tabular-nums">{formatUgx(item.total)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1245,31 +1261,31 @@ export function PosTerminal({
             <div className="text-xs space-y-1">
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span className="font-mono tabular-nums">{formatUgx(receiptDoc.subtotalUgx)}</span>
+                <span className="tabular-nums">{formatUgx(receiptDoc.subtotalUgx)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Discount</span>
-                <span className="font-mono tabular-nums">-{formatUgx(receiptDoc.discountUgx)}</span>
+                <span className="tabular-nums">-{formatUgx(receiptDoc.discountUgx)}</span>
               </div>
               <div className="flex justify-between font-bold text-sm text-forest-900 pt-1 border-t border-sage-200">
                 <span>Total</span>
-                <span className="font-mono tabular-nums">{formatUgx(receiptDoc.totalUgx)}</span>
+                <span className="tabular-nums">{formatUgx(receiptDoc.totalUgx)}</span>
               </div>
               {receiptDoc.mode === 'receipt' && (
                 <>
                   <div className="flex justify-between text-ink-600">
                     <span>Tendered</span>
-                    <span className="font-mono tabular-nums">{formatUgx(receiptDoc.tenderedUgx)}</span>
+                    <span className="tabular-nums">{formatUgx(receiptDoc.tenderedUgx)}</span>
                   </div>
                   <div className="flex justify-between text-ink-600">
                     <span>Change</span>
-                    <span className="font-mono tabular-nums">{formatUgx(receiptDoc.changeUgx)}</span>
+                    <span className="tabular-nums">{formatUgx(receiptDoc.changeUgx)}</span>
                   </div>
                 </>
               )}
             </div>
-            <p className="text-center text-[11px] text-ink-500 pt-2">
-              Thank you for trusting {BUSINESS.name}. Always follow veterinary guidance on medicines.
+            <p className="text-center text-xs text-ink-500 pt-2">
+              Thank you for trusting {BUSINESS.name}. Follow the vet’s advice when you use medicines.
             </p>
             <div className="flex gap-2 print:hidden">
               <Button type="button" className="flex-1" onClick={() => window.print()}>
@@ -1281,19 +1297,19 @@ export function PosTerminal({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {/* Return / Refund Modal */}
       {returnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:hidden">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:hidden">
           <form
             onSubmit={(e) => void submitReturn(e)}
             className="w-full max-w-lg rounded-lg border border-sage-200 bg-white p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">
-                Return / Refund — {returnTarget.invoiceNumber}
+                Return from {returnTarget.invoiceNumber}
               </h2>
               <button type="button" onClick={() => setReturnTarget(null)} aria-label="Close return dialog">
                 <X className="h-4 w-4" />
@@ -1355,18 +1371,18 @@ export function PosTerminal({
                 checked={returnRestock}
                 onChange={(e) => setReturnRestock(e.target.checked)}
               />
-              Return usable items back into pharmacy/shop stock ledger
+              Put the items back in stock
             </label>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setReturnTarget(null)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={savingReturn}>
-                {savingReturn ? 'Processing…' : 'Process Refund'}
+                {savingReturn ? 'Processing…' : 'Record return'}
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

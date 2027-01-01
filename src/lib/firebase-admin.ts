@@ -2,7 +2,7 @@
  * @fileoverview Server-side Firebase Admin SDK initialization.
  *
  * Used by Express authentication middleware (`src/middleware/auth.ts`) and staff
- * management routes (`src/routes/phase6.ts`) to cryptographically verify Firebase
+ * management routes (`src/routes/staff-admin.ts`) to cryptographically verify Firebase
  * ID tokens sent by the browser and look up Auth user records.
  *
  * Note: Only `projectId` is required to verify signed ID tokens against Google's

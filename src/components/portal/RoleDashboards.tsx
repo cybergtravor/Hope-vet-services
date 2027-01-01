@@ -125,13 +125,13 @@ function KpiTile({
         {Icon && <Icon className={`h-4 w-4 shrink-0 ${highlight ? 'text-gold-700' : 'text-forest-700'}`} aria-hidden="true" />}
       </div>
       <p
-        className={`mt-1.5 font-mono text-xl font-bold tabular-nums ${
+        className={`mt-1.5 text-xl font-bold tabular-nums ${
           highlight ? 'text-gold-700' : 'text-ink-900'
         }`}
       >
         {loading ? '—' : value}
       </p>
-      {sub && <p className="mt-1 text-[11px] text-ink-500 tabular-nums">{sub}</p>}
+      {sub && <p className="mt-1 text-xs text-ink-500 tabular-nums">{sub}</p>}
     </Wrapper>
   );
 }
@@ -272,23 +272,23 @@ export function VeterinarianDashboard({
       {canViewFinance && (
         <div className="grid gap-4 sm:grid-cols-3">
           <KpiTile
-            label="Daily Revenue"
+            label="Today’s income"
             value={formatUgx(m?.dailyRevenueUgx)}
             sub="Collected today"
             icon={Wallet}
             onClick={() => onSelectModule('finance')}
           />
           <KpiTile
-            label="Monthly Revenue"
+            label="This month’s income"
             value={formatUgx(m?.monthlyRevenueUgx)}
             sub="Current month collections"
             icon={Wallet}
             onClick={() => onSelectModule('finance')}
           />
           <KpiTile
-            label="Outstanding Invoices"
+            label="Still owed"
             value={formatUgx(m?.outstandingInvoicesTotalUgx)}
-            sub={`${m?.outstandingInvoicesCount ?? 0} awaiting settlement`}
+            sub={`${m?.outstandingInvoicesCount ?? 0} unpaid`}
             icon={AlertTriangle}
             highlight={(m?.outstandingInvoicesCount ?? 0) > 0}
             onClick={() => onSelectModule('finance')}
@@ -299,7 +299,7 @@ export function VeterinarianDashboard({
       {/* Appointments, Approvals & On-Call */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Today's & Upcoming Appointments"
+          title="Today and next"
           icon={Calendar}
           actionLabel="Schedule"
           onAction={() => onSelectModule('appointments', { subTab: 'appointments' })}
@@ -316,14 +316,14 @@ export function VeterinarianDashboard({
                       <p className="font-semibold text-ink-900 truncate">
                         {a.animalName} ({a.animalSpecies})
                       </p>
-                      <p className="text-[11px] text-ink-600 truncate">
+                      <p className="text-xs text-ink-600 truncate">
                         {a.customerName} · {a.serviceType}
                       </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-ink-500 tabular-nums">
+                      <p className="mt-0.5 text-xs text-ink-500 tabular-nums">
                         {a.appointmentDate} · {a.appointmentTime}
                       </p>
                     </div>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(a.status)}`}>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(a.status)}`}>
                       {a.status.replace(/_/g, ' ')}
                     </span>
                   </li>
@@ -333,13 +333,13 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Emergency & On-Call Requests"
+          title="On-call requests"
           icon={Phone}
           actionLabel="Open queue"
           onAction={() => onSelectModule('appointments', { subTab: 'on_call' })}
         >
           {!data?.pendingOnCallList?.length ? (
-            <EmptyState text="No pending emergency or on-call field requests." />
+            <EmptyState text="No urgent requests waiting." />
           ) : (
             <ul className="divide-y divide-sage-100 text-xs">
               {[...data.pendingOnCallList]
@@ -358,7 +358,7 @@ export function VeterinarianDashboard({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-ink-900 truncate">{req.customerName}</span>
                       <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${
+                        className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${
                           req.urgency === 'emergency'
                             ? 'bg-rose-600 text-white'
                             : statusTone(req.urgency || req.status)
@@ -367,12 +367,12 @@ export function VeterinarianDashboard({
                         {req.urgency || req.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-ink-600 truncate">
+                    <p className="text-xs text-ink-600 truncate">
                       {req.animalName ? `${req.animalName} · ` : ''}
                       {req.animalType}
                       {req.animalCount && req.animalCount > 1 ? ` (${req.animalCount})` : ''} · {req.location}
                     </p>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-xs">
                       <span className="text-ink-500 truncate pr-2">
                         {req.issueSummary}
                         {req.assignedToName ? ` · Assigned: ${req.assignedToName}` : ''}
@@ -389,7 +389,7 @@ export function VeterinarianDashboard({
 
         {canApproveCustomers ? (
           <SectionCard
-            title="Pending Customer Approvals"
+            title="New accounts"
             icon={UserCheck}
             actionLabel="Review all"
             onAction={() => onSelectModule('customer_approvals')}
@@ -402,11 +402,11 @@ export function VeterinarianDashboard({
                   <li key={c.id} className="px-5 py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-semibold text-ink-900 truncate">{c.fullName}</p>
-                      <p className="text-[11px] text-ink-500 truncate">
+                      <p className="text-xs text-ink-500 truncate">
                         {c.phone} · {c.location || 'No location'}
                       </p>
                     </div>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(c.approvalStatus)}`}>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(c.approvalStatus)}`}>
                       {c.approvalStatus.replace(/_/g, ' ')}
                     </span>
                   </li>
@@ -416,7 +416,7 @@ export function VeterinarianDashboard({
           </SectionCard>
         ) : (
           <SectionCard
-            title="Reminders & Alerts"
+            title="Reminders"
             icon={AlertTriangle}
             actionLabel="View inventory"
             onAction={() => onSelectModule('inventory')}
@@ -440,7 +440,7 @@ export function VeterinarianDashboard({
       {/* Consultations, Follow-Ups & Reminders */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Recent Clinical Records"
+          title="Recent consultations"
           icon={Stethoscope}
           actionLabel="Consultations"
           onAction={() => onSelectModule('consultations')}
@@ -459,9 +459,9 @@ export function VeterinarianDashboard({
                     >
                       {c.animalName}
                     </button>
-                    <span className="font-mono text-[11px] text-ink-500 shrink-0">{c.visitDate}</span>
+                    <span className="font-mono text-xs text-ink-500 shrink-0">{c.visitDate}</span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-ink-600 truncate">
+                  <p className="mt-0.5 text-xs text-ink-600 truncate">
                     {c.diagnosis ? `Dx: ${c.diagnosis}` : c.presentingComplaint}
                   </p>
                 </li>
@@ -471,7 +471,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Animals Requiring Follow-Up"
+          title="Animals to follow up"
           icon={ClipboardList}
           actionLabel="Patients"
           onAction={() => onSelectModule('patients')}
@@ -490,9 +490,9 @@ export function VeterinarianDashboard({
                     >
                       {f.animalName}
                     </button>
-                    <p className="text-[11px] text-ink-600 truncate">{f.reason}</p>
+                    <p className="text-xs text-ink-600 truncate">{f.reason}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-gold-700 font-semibold shrink-0">{f.dueDate}</span>
+                  <span className="font-mono text-xs text-gold-700 font-semibold shrink-0">{f.dueDate}</span>
                 </li>
               ))}
             </ul>
@@ -500,7 +500,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Vaccination & Deworming Reminders"
+          title="Doses due"
           icon={Syringe}
           actionLabel="Open tracker"
           onAction={() => onSelectModule('vaccinations')}
@@ -523,9 +523,9 @@ export function VeterinarianDashboard({
                     ) : (
                       <p className="font-semibold text-ink-900 truncate">{v.animalName}</p>
                     )}
-                    <p className="text-[11px] text-ink-500 truncate">Vaccine · {v.vaccineName}</p>
+                    <p className="text-xs text-ink-500 truncate">Vaccine · {v.vaccineName}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-forest-800 shrink-0">{v.nextDueDate}</span>
+                  <span className="font-mono text-xs text-forest-800 shrink-0">{v.nextDueDate}</span>
                 </li>
               ))}
               {(data?.upcomingDewormingsList ?? []).slice(0, 4).map((d) => (
@@ -538,9 +538,9 @@ export function VeterinarianDashboard({
                     >
                       {d.animalName}
                     </button>
-                    <p className="text-[11px] text-ink-500 truncate">Deworm · {d.productName}</p>
+                    <p className="text-xs text-ink-500 truncate">Deworm · {d.productName}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-gold-700 shrink-0">{d.nextDueDate}</span>
+                  <span className="font-mono text-xs text-gold-700 shrink-0">{d.nextDueDate}</span>
                 </li>
               ))}
             </ul>
@@ -551,7 +551,7 @@ export function VeterinarianDashboard({
       {/* Prescriptions, Laboratory, Surgery & Hospitalisation */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Prescription Management"
+          title="Prescriptions"
           icon={FileText}
           actionLabel="Manage Rx"
           onAction={() => onSelectModule('prescriptions')}
@@ -570,11 +570,11 @@ export function VeterinarianDashboard({
                     >
                       {rx.animalName}
                     </button>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(rx.status)}`}>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(rx.status)}`}>
                       {rx.status}
                     </span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">
+                  <p className="text-xs text-ink-600 truncate">
                     {rx.medicationName} · {rx.dosage}, {rx.frequency} ({rx.duration})
                   </p>
                 </li>
@@ -584,7 +584,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Laboratory Orders"
+          title="Laboratory tests"
           icon={FlaskConical}
           actionLabel="Open Lab"
           onAction={() => onSelectModule('laboratory')}
@@ -607,11 +607,11 @@ export function VeterinarianDashboard({
                     ) : (
                       <p className="font-semibold text-ink-900 truncate">{lab.patientName}</p>
                     )}
-                    <p className="text-[11px] text-ink-600 truncate">
+                    <p className="text-xs text-ink-600 truncate">
                       {lab.testType} · {lab.sampleType}
                     </p>
                   </div>
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(lab.status)}`}>
+                  <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(lab.status)}`}>
                     {lab.status.replace(/_/g, ' ')}
                   </span>
                 </li>
@@ -621,7 +621,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Surgery & Hospitalisation"
+          title="Surgery and admissions"
           icon={HeartPulse}
           actionLabel="Open ward"
           onAction={() => onSelectModule('surgery')}
@@ -640,11 +640,11 @@ export function VeterinarianDashboard({
                     >
                       {h.animalName}
                     </button>
-                    <span className="text-[10px] font-semibold text-gold-700 bg-gold-100/70 rounded px-2 py-0.5 shrink-0">
+                    <span className="text-xs font-semibold text-gold-700 bg-gold-100/70 rounded px-2 py-0.5 shrink-0">
                       {h.wardOrCage}
                     </span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">{h.reason}</p>
+                  <p className="text-xs text-ink-600 truncate">{h.reason}</p>
                 </li>
               ))}
               {(data?.upcomingSurgeriesList ?? []).slice(0, 3).map((s) => (
@@ -657,9 +657,9 @@ export function VeterinarianDashboard({
                     >
                       {s.animalName}
                     </button>
-                    <span className="font-mono text-[11px] text-ink-500 shrink-0">{s.surgeryDate}</span>
+                    <span className="font-mono text-xs text-ink-500 shrink-0">{s.surgeryDate}</span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">
+                  <p className="text-xs text-ink-600 truncate">
                     Surgery: {s.procedureName} ({s.surgeonName})
                   </p>
                 </li>
@@ -677,7 +677,7 @@ export function VeterinarianDashboard({
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => onSelectModule('patients')}>
           <PawPrint className="h-3.5 w-3.5" aria-hidden="true" />
-          Animal Patients
+          Animals
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => onSelectModule('customers')}>
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
@@ -717,9 +717,9 @@ export function AdministratorDashboard({
   return (
     <div className="space-y-6">
       {/* Row 1: Financial Overview */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <KpiTile
-          label="Daily Revenue"
+          label="Today’s income"
           value={formatUgx(m?.dailyRevenueUgx)}
           sub="Collected today"
           icon={Wallet}
@@ -727,7 +727,7 @@ export function AdministratorDashboard({
           onClick={() => onSelectModule('finance')}
         />
         <KpiTile
-          label="Monthly Revenue"
+          label="This month’s income"
           value={formatUgx(m?.monthlyRevenueUgx)}
           sub="Current calendar month"
           icon={Wallet}
@@ -735,17 +735,17 @@ export function AdministratorDashboard({
           onClick={() => onSelectModule('finance')}
         />
         <KpiTile
-          label="Monthly Expenses"
+          label="This month’s expenses"
           value={formatUgx(m?.monthlyExpensesUgx)}
-          sub="Recorded operational spend"
+          sub="Money spent by the clinic"
           icon={Receipt}
           loading={loading && !data}
           onClick={() => onSelectModule('expenses')}
         />
         <KpiTile
-          label="Outstanding Invoices"
+          label="Still owed"
           value={formatUgx(m?.outstandingInvoicesTotalUgx)}
-          sub={`${m?.outstandingInvoicesCount ?? 0} awaiting settlement`}
+          sub={`${m?.outstandingInvoicesCount ?? 0} unpaid`}
           highlight={(m?.outstandingInvoicesCount ?? 0) > 0}
           icon={AlertTriangle}
           loading={loading && !data}
@@ -764,7 +764,7 @@ export function AdministratorDashboard({
           onClick={() => onSelectModule('employees')}
         />
         <KpiTile
-          label="Customers & Approvals"
+          label="Clients and approvals"
           value={m?.totalCustomers ?? 0}
           sub={`${m?.pendingCustomerApprovals ?? 0} pending review`}
           highlight={(m?.pendingCustomerApprovals ?? 0) > 0}
@@ -803,7 +803,7 @@ export function AdministratorDashboard({
       {/* Row 3: Approvals, Inventory Alerts & Sync Status */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Account Approvals"
+          title="New accounts"
           icon={UserCheck}
           actionLabel="Manage"
           onAction={() => onSelectModule('customer_approvals')}
@@ -816,9 +816,9 @@ export function AdministratorDashboard({
                 <li key={c.id} className="px-5 py-3 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold text-ink-900 truncate">{c.fullName}</p>
-                    <p className="text-[11px] text-ink-500 truncate">{c.phone}</p>
+                    <p className="text-xs text-ink-500 truncate">{c.phone}</p>
                   </div>
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(c.approvalStatus)}`}>
+                  <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(c.approvalStatus)}`}>
                     {c.approvalStatus.replace(/_/g, ' ')}
                   </span>
                 </li>
@@ -828,7 +828,7 @@ export function AdministratorDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Inventory Overview Alerts"
+          title="Stock alerts"
           icon={Boxes}
           actionLabel="Open inventory"
           onAction={() => onSelectModule('inventory')}
@@ -841,7 +841,7 @@ export function AdministratorDashboard({
                 <li key={`ls-${item.id}`} className="px-5 py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-medium text-ink-900 truncate">{item.name}</p>
-                    <p className="font-mono text-[10px] text-ink-500">Low Stock · {item.sku}</p>
+                    <p className="font-mono text-xs text-ink-500">Low Stock · {item.sku}</p>
                   </div>
                   <span className="font-mono font-semibold text-gold-700 shrink-0">
                     {item.stockQty}/{item.reorderLevel}
@@ -852,7 +852,7 @@ export function AdministratorDashboard({
                 <li key={`ex-${item.id}`} className="px-5 py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-medium text-ink-900 truncate">{item.name}</p>
-                    <p className="font-mono text-[10px] text-ink-500">Expiring · Qty {item.stockQty}</p>
+                    <p className="font-mono text-xs text-ink-500">Expiring · Qty {item.stockQty}</p>
                   </div>
                   <span className="font-mono font-semibold text-red-700 shrink-0">{item.expiryDate}</span>
                 </li>
@@ -862,15 +862,15 @@ export function AdministratorDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Backup & Sync Status"
+          title="Offline records"
           icon={RefreshCw}
-          actionLabel="Sync Center"
+          actionLabel="Open"
           onAction={() => onSelectModule('sync')}
         >
           <div className="p-5 space-y-3 text-xs">
             <div className="flex justify-between gap-2">
               <span className="text-ink-500">Server sync logs</span>
-              <span className="font-mono font-semibold text-ink-900 tabular-nums">{adm?.syncLogsCount ?? 0}</span>
+              <span className="font-semibold text-ink-900 tabular-nums">{adm?.syncLogsCount ?? 0}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-ink-500">Last recorded sync</span>
@@ -878,13 +878,13 @@ export function AdministratorDashboard({
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-ink-500">Local pending queue</span>
-              <span className={`font-mono font-semibold tabular-nums ${localPending.total > 0 ? 'text-gold-700' : 'text-forest-800'}`}>
+              <span className={`font-semibold tabular-nums ${localPending.total > 0 ? 'text-gold-700' : 'text-forest-800'}`}>
                 {localPending.total} item(s)
               </span>
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-ink-500">Active staff sessions</span>
-              <span className="font-mono font-semibold text-ink-900 tabular-nums">{adm?.activeSessionsCount ?? 0}</span>
+              <span className="font-semibold text-ink-900 tabular-nums">{adm?.activeSessionsCount ?? 0}</span>
             </div>
           </div>
         </SectionCard>
@@ -893,9 +893,9 @@ export function AdministratorDashboard({
       {/* Row 4: Financial Transactions & Audit Logs */}
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Recent Financial Transactions"
+          title="Recent money in and out"
           icon={Wallet}
-          actionLabel="Finance ledger"
+          actionLabel="Open"
           onAction={() => onSelectModule('finance')}
         >
           {!data?.recentTransactions?.length ? (
@@ -914,14 +914,14 @@ export function AdministratorDashboard({
                 <tbody className="divide-y divide-sage-100">
                   {data.recentTransactions.slice(0, 8).map((tx) => (
                     <tr key={tx.id}>
-                      <td className="px-5 py-2.5 font-mono text-ink-600 tabular-nums whitespace-nowrap">{tx.date}</td>
+                      <td className="px-5 py-2.5 text-ink-600 tabular-nums whitespace-nowrap">{tx.date}</td>
                       <td className="px-5 py-2.5">
                         <p className="font-medium text-ink-900">{tx.title}</p>
-                        <p className="text-[11px] text-ink-500 capitalize">{tx.subtitle}</p>
+                        <p className="text-xs text-ink-500 capitalize">{tx.subtitle}</p>
                       </td>
                       <td className="px-5 py-2.5 capitalize text-ink-700">{tx.status}</td>
                       <td
-                        className={`px-5 py-2.5 text-right font-mono font-medium tabular-nums whitespace-nowrap ${
+                        className={`px-5 py-2.5 text-right font-medium tabular-nums whitespace-nowrap ${
                           tx.amountUgx !== null && tx.amountUgx < 0 ? 'text-red-700' : 'text-forest-900'
                         }`}
                       >
@@ -936,9 +936,9 @@ export function AdministratorDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Audit Logs & System Activity"
+          title="Recent activity"
           icon={CheckCircle2}
-          actionLabel="Employees & RBAC"
+          actionLabel="Staff and access"
           onAction={() => onSelectModule('employees')}
         >
           {(!data?.recentActivity?.length && localPending.history.length === 0) ? (
@@ -949,18 +949,18 @@ export function AdministratorDashboard({
                 <li key={`lh-${h.id ?? h.timestamp}`} className="px-5 py-2.5 bg-gold-100/30">
                   <div className="flex justify-between gap-2">
                     <span className="font-semibold text-ink-900">Local Device · {h.entityType}</span>
-                    <span className="font-mono text-[10px] text-gold-700 capitalize">{h.status}</span>
+                    <span className="font-mono text-xs text-gold-700 capitalize">{h.status}</span>
                   </div>
-                  <p className="text-[11px] text-ink-600">{h.message ?? `${h.operation} queued locally.`}</p>
+                  <p className="text-xs text-ink-600">{h.message ?? `${h.operation} queued locally.`}</p>
                 </li>
               ))}
               {(data?.recentActivity ?? []).slice(0, 7).map((act) => (
                 <li key={act.id} className="px-5 py-2.5">
                   <div className="flex justify-between gap-2">
                     <span className="font-semibold text-ink-900">{act.actorName}</span>
-                    <span className="font-mono text-[10px] text-ink-500 tabular-nums">{formatDateTime(act.createdAt)}</span>
+                    <span className="text-xs text-ink-500 tabular-nums">{formatDateTime(act.createdAt)}</span>
                   </div>
-                  <p className="text-[11px] text-ink-600">{act.summary}</p>
+                  <p className="text-xs text-ink-600">{act.summary}</p>
                 </li>
               ))}
             </ul>
@@ -1064,7 +1064,7 @@ export function ReceptionistDashboard({
       {/* Front-desk Queue */}
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Today's Check-In & Check-Out Queue"
+          title="Arrivals and departures today"
           icon={Calendar}
           actionLabel="Manage Check-In"
           onAction={() => onSelectModule('appointments', { subTab: 'appointments' })}
@@ -1080,17 +1080,17 @@ export function ReceptionistDashboard({
                       <span className="font-mono font-bold text-forest-900">{a.appointmentTime}</span>
                       <span className="font-semibold text-ink-900 truncate">{a.customerName}</span>
                     </div>
-                    <p className="text-[11px] text-ink-600 truncate">
+                    <p className="text-xs text-ink-600 truncate">
                       {a.animalName} ({a.animalSpecies}) · {a.serviceType} · Ref {a.bookingRef}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize ${statusTone(a.status)}`}>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize ${statusTone(a.status)}`}>
                       {a.status.replace(/_/g, ' ')}
                     </span>
                     <a
                       href={`tel:${a.phone}`}
-                      className="inline-flex items-center gap-1 rounded border border-sage-200 px-2 py-1 text-[11px] font-medium text-forest-800 hover:bg-sage-50"
+                      className="inline-flex items-center gap-1 rounded border border-sage-200 px-2 py-1 text-xs font-medium text-forest-800 hover:bg-sage-50"
                     >
                       <Phone className="h-3 w-3" aria-hidden="true" />
                       Call
@@ -1103,7 +1103,7 @@ export function ReceptionistDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Upcoming Appointments"
+          title="Upcoming appointments"
           icon={Clock}
           actionLabel="Schedule new"
           onAction={() => onSelectModule('appointments', { subTab: 'appointments' })}
@@ -1118,15 +1118,15 @@ export function ReceptionistDashboard({
                     <p className="font-semibold text-ink-900 truncate">
                       {a.customerName} — {a.animalName}
                     </p>
-                    <p className="text-[11px] text-ink-600 truncate">
+                    <p className="text-xs text-ink-600 truncate">
                       {a.serviceType} · {a.phone}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-mono text-[11px] font-semibold text-ink-800">
+                    <p className="font-mono text-xs font-semibold text-ink-800">
                       {a.appointmentDate} · {a.appointmentTime}
                     </p>
-                    <span className={`inline-block mt-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold capitalize ${statusTone(a.status)}`}>
+                    <span className={`inline-block mt-0.5 rounded px-1.5 py-0.5 text-xs font-semibold capitalize ${statusTone(a.status)}`}>
                       {a.status}
                     </span>
                   </div>
@@ -1140,7 +1140,7 @@ export function ReceptionistDashboard({
       {/* Enquiries & On-Call */}
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Customer Enquiries & Messages"
+          title="Messages from clients"
           icon={MessageCircle}
           actionLabel="View messages"
           onAction={() => onSelectModule('appointments', { subTab: 'messages' })}
@@ -1153,14 +1153,14 @@ export function ReceptionistDashboard({
                 <li key={msg.id} className="px-5 py-3 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-ink-900 truncate">{msg.subject}</p>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(msg.status)}`}>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(msg.status)}`}>
                       {msg.status}
                     </span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">
+                  <p className="text-xs text-ink-600 truncate">
                     {msg.senderName} · {msg.phone}
                   </p>
-                  <div className="flex items-center gap-3 text-[11px]">
+                  <div className="flex items-center gap-3 text-xs">
                     <a href={`tel:${msg.phone}`} className="text-forest-800 font-medium hover:underline">Call</a>
                     {msg.email && (
                       <a href={`mailto:${msg.email}`} className="text-forest-800 font-medium hover:underline">Email</a>
@@ -1173,7 +1173,7 @@ export function ReceptionistDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Pending On-Call Visit Requests"
+          title="On-call requests waiting"
           icon={Phone}
           actionLabel="Triage queue"
           onAction={() => onSelectModule('appointments', { subTab: 'on_call' })}
@@ -1186,9 +1186,9 @@ export function ReceptionistDashboard({
                 <li key={r.id} className="px-5 py-3 flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-ink-900 truncate">{r.customerName} · {r.animalType}</p>
-                    <p className="text-[11px] text-ink-600 truncate">{r.location} — {r.issueSummary}</p>
+                    <p className="text-xs text-ink-600 truncate">{r.location} — {r.issueSummary}</p>
                   </div>
-                  <a href={`tel:${r.phone}`} className="font-mono text-[11px] font-semibold text-forest-800 hover:underline shrink-0">
+                  <a href={`tel:${r.phone}`} className="font-mono text-xs font-semibold text-forest-800 hover:underline shrink-0">
                     {r.phone}
                   </a>
                 </li>
@@ -1300,7 +1300,7 @@ export function AssistantDashboard({
 
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Today's Appointments"
+          title="Today’s appointments"
           icon={Calendar}
           actionLabel="View schedule"
           onAction={() => onSelectModule('appointments')}
@@ -1313,9 +1313,9 @@ export function AssistantDashboard({
                 <li key={a.id} className="px-5 py-3 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold text-ink-900 truncate">{a.animalName} ({a.animalSpecies})</p>
-                    <p className="text-[11px] text-ink-600 truncate">{a.serviceType} · {a.customerName}</p>
+                    <p className="text-xs text-ink-600 truncate">{a.serviceType} · {a.customerName}</p>
                   </div>
-                  <span className="font-mono text-[11px] font-semibold text-forest-900 shrink-0">{a.appointmentTime}</span>
+                  <span className="font-mono text-xs font-semibold text-forest-900 shrink-0">{a.appointmentTime}</span>
                 </li>
               ))}
             </ul>
@@ -1323,7 +1323,7 @@ export function AssistantDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Hospitalised Animals & Observations"
+          title="Animals staying at the clinic"
           icon={HeartPulse}
           actionLabel="Update observations"
           onAction={() => onSelectModule('surgery')}
@@ -1342,13 +1342,13 @@ export function AssistantDashboard({
                     >
                       {h.animalName}
                     </button>
-                    <span className="rounded bg-sage-100 px-2 py-0.5 text-[10px] font-semibold text-forest-900 shrink-0">
+                    <span className="rounded bg-sage-100 px-2 py-0.5 text-xs font-semibold text-forest-900 shrink-0">
                       {h.wardOrCage}
                     </span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">{h.reason}</p>
+                  <p className="text-xs text-ink-600 truncate">{h.reason}</p>
                   {h.monitoringNotes && (
-                    <p className="text-[11px] text-ink-500 italic truncate">{h.monitoringNotes}</p>
+                    <p className="text-xs text-ink-500 italic truncate">{h.monitoringNotes}</p>
                   )}
                 </li>
               ))}
@@ -1357,7 +1357,7 @@ export function AssistantDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Follow-Up Tasks"
+          title="Follow-ups"
           icon={ClipboardList}
           actionLabel="Open patients"
           onAction={() => onSelectModule('patients')}
@@ -1376,9 +1376,9 @@ export function AssistantDashboard({
                     >
                       {f.animalName}
                     </button>
-                    <p className="text-[11px] text-ink-600 truncate">{f.reason}</p>
+                    <p className="text-xs text-ink-600 truncate">{f.reason}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-gold-700 font-semibold shrink-0">{f.dueDate}</span>
+                  <span className="font-mono text-xs text-gold-700 font-semibold shrink-0">{f.dueDate}</span>
                 </li>
               ))}
             </ul>
@@ -1388,7 +1388,7 @@ export function AssistantDashboard({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Vaccination & Deworming Assistance"
+          title="Doses due"
           icon={Syringe}
           actionLabel="Record assistance"
           onAction={() => onSelectModule('vaccinations')}
@@ -1407,9 +1407,9 @@ export function AssistantDashboard({
                     ) : (
                       <p className="font-semibold text-ink-900 truncate">{v.animalName}</p>
                     )}
-                    <p className="text-[11px] text-ink-500">Vaccine · {v.vaccineName}</p>
+                    <p className="text-xs text-ink-500">Vaccine · {v.vaccineName}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-forest-800 shrink-0">{v.nextDueDate}</span>
+                  <span className="font-mono text-xs text-forest-800 shrink-0">{v.nextDueDate}</span>
                 </li>
               ))}
               {(data?.upcomingDewormingsList ?? []).slice(0, 4).map((d) => (
@@ -1418,9 +1418,9 @@ export function AssistantDashboard({
                     <button type="button" onClick={() => onOpenAnimal(d.animalId)} className="font-semibold text-forest-800 hover:underline truncate block">
                       {d.animalName}
                     </button>
-                    <p className="text-[11px] text-ink-500">Deworming · {d.productName}</p>
+                    <p className="text-xs text-ink-500">Deworming · {d.productName}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-gold-700 shrink-0">{d.nextDueDate}</span>
+                  <span className="font-mono text-xs text-gold-700 shrink-0">{d.nextDueDate}</span>
                 </li>
               ))}
             </ul>
@@ -1428,7 +1428,7 @@ export function AssistantDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Veterinary Instructions & Rx (Read-Only)"
+          title="Vet’s instructions"
           icon={FileText}
           actionLabel="View Rx"
           onAction={() => onSelectModule('prescriptions')}
@@ -1447,9 +1447,9 @@ export function AssistantDashboard({
                     >
                       {rx.animalName}
                     </button>
-                    <span className="text-[10px] font-medium text-ink-500 shrink-0">Read-Only</span>
+                    <span className="text-xs font-medium text-ink-500 shrink-0">Read-Only</span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">
+                  <p className="text-xs text-ink-600 truncate">
                     {rx.medicationName} — {rx.dosage}, {rx.frequency} for {rx.duration}
                   </p>
                 </li>
@@ -1568,7 +1568,7 @@ export function PharmacyShopDashboard({
 
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Prescription Dispensing Queue"
+          title="Medicines to dispense"
           icon={Pill}
           actionLabel="Open dispensing"
           onAction={() => onSelectModule('pharmacy')}
@@ -1587,11 +1587,11 @@ export function PharmacyShopDashboard({
                     >
                       {rx.animalName}
                     </button>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold capitalize shrink-0 ${statusTone(rx.status)}`}>
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${statusTone(rx.status)}`}>
                       {rx.status}
                     </span>
                   </div>
-                  <p className="text-[11px] text-ink-600 truncate">
+                  <p className="text-xs text-ink-600 truncate">
                     {rx.medicationName} · {rx.dosage} ({rx.frequency})
                   </p>
                 </li>
@@ -1601,7 +1601,7 @@ export function PharmacyShopDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Low-Stock Products"
+          title="Low stock"
           icon={Boxes}
           actionLabel="Adjust stock"
           onAction={() => onSelectModule('inventory')}
@@ -1614,9 +1614,9 @@ export function PharmacyShopDashboard({
                 <li key={item.id} className="px-5 py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-medium text-ink-900 truncate">{item.name}</p>
-                    <p className="font-mono text-[10px] text-ink-500">{item.sku}</p>
+                    <p className="font-mono text-xs text-ink-500">{item.sku}</p>
                   </div>
-                  <span className="font-mono font-semibold text-gold-700 tabular-nums shrink-0">
+                  <span className="font-semibold text-gold-700 tabular-nums shrink-0">
                     {item.stockQty} / {item.reorderLevel}
                   </span>
                 </li>
@@ -1626,7 +1626,7 @@ export function PharmacyShopDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Expiring Batches (30d)"
+          title="Expiring within 30 days"
           icon={AlertTriangle}
           actionLabel="Batch tracking"
           onAction={() => onSelectModule('pharmacy')}
@@ -1639,9 +1639,9 @@ export function PharmacyShopDashboard({
                 <li key={item.id} className="px-5 py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-medium text-ink-900 truncate">{item.name}</p>
-                    <p className="font-mono text-[10px] text-ink-500">Qty {item.stockQty}</p>
+                    <p className="font-mono text-xs text-ink-500">Qty {item.stockQty}</p>
                   </div>
-                  <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0">
+                  <span className="font-semibold text-red-700 tabular-nums shrink-0">
                     {item.expiryDate}
                   </span>
                 </li>
@@ -1653,7 +1653,7 @@ export function PharmacyShopDashboard({
 
       {/* Recent Sales / Stock Movements */}
       <SectionCard
-        title="Recent Sales & Stock Movements"
+        title="Recent sales and stock movements"
         icon={Receipt}
         actionLabel="POS & Sales History"
         onAction={() => onSelectModule('pos')}
@@ -1674,13 +1674,13 @@ export function PharmacyShopDashboard({
               <tbody className="divide-y divide-sage-100">
                 {data.recentTransactions.slice(0, 8).map((tx) => (
                   <tr key={tx.id}>
-                    <td className="px-5 py-2.5 font-mono text-ink-600 tabular-nums whitespace-nowrap">{tx.date}</td>
+                    <td className="px-5 py-2.5 text-ink-600 tabular-nums whitespace-nowrap">{tx.date}</td>
                     <td className="px-5 py-2.5">
                       <p className="font-medium text-ink-900">{tx.title}</p>
-                      <p className="text-[11px] text-ink-500 capitalize">{tx.subtitle}</p>
+                      <p className="text-xs text-ink-500 capitalize">{tx.subtitle}</p>
                     </td>
                     <td className="px-5 py-2.5 capitalize text-ink-700">{tx.status}</td>
-                    <td className="px-5 py-2.5 text-right font-mono font-medium tabular-nums text-forest-900 whitespace-nowrap">
+                    <td className="px-5 py-2.5 text-right font-medium tabular-nums text-forest-900 whitespace-nowrap">
                       {formatUgx(tx.amountUgx)}
                     </td>
                   </tr>

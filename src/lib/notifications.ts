@@ -10,6 +10,8 @@
  *   channels are recorded honestly as `skipped_unconfigured` — delivery is NEVER fabricated.
  * - No secrets or API keys are ever returned to clients or written to logs.
  */
+import { isLatestDeworming, isLatestVaccination } from '../services/preventive-care.ts';
+import { addDays, clinicToday } from './clinic-date.ts';
 import crypto from 'crypto';
 import { and, eq, inArray, lte, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
@@ -700,12 +702,6 @@ export function safeCreateNotification(input: CreateNotificationInput): void {
   });
 }
 
-function addDaysIso(dateStr: string, days: number): string {
-  const d = new Date(`${dateStr}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 // Throttle periodic automated alert scans per process to prevent unnecessary DB churn
 let lastStaffAlertScanMs = 0;
 const lastCustomerScanMap = new Map<number, number>();
@@ -715,10 +711,10 @@ export async function generateScheduledAlertsForStaff(force = false): Promise<nu
   if (!force && nowMs - lastStaffAlertScanMs < 60_000) return 0;
   lastStaffAlertScanMs = nowMs;
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const tomorrowIso = addDaysIso(todayIso, 1);
-  const plus14Iso = addDaysIso(todayIso, 14);
-  const plus30Iso = addDaysIso(todayIso, 30);
+  const todayIso = clinicToday();
+  const tomorrowIso = addDays(todayIso, 1);
+  const plus14Iso = addDays(todayIso, 14);
+  const plus30Iso = addDays(todayIso, 30);
   let createdCount = 0;
 
   try {
@@ -944,8 +940,8 @@ export async function generateScheduledRemindersForCustomer(
   if (!force && nowMs - prev < 60_000) return 0;
   lastCustomerScanMap.set(customerId, nowMs);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const plus14Iso = addDaysIso(todayIso, 14);
+  const todayIso = clinicToday();
+  const plus14Iso = addDays(todayIso, 14);
   let createdCount = 0;
 
   try {
@@ -966,6 +962,7 @@ export async function generateScheduledRemindersForCustomer(
             inArray(vaccinations.animalId, animalIds),
             sql`${vaccinations.nextDueDate} IS NOT NULL`,
             lte(vaccinations.nextDueDate, plus14Iso),
+            isLatestVaccination,
           ),
         ),
       db
@@ -976,6 +973,7 @@ export async function generateScheduledRemindersForCustomer(
             inArray(dewormings.animalId, animalIds),
             sql`${dewormings.nextDueDate} IS NOT NULL`,
             lte(dewormings.nextDueDate, plus14Iso),
+            isLatestDeworming,
           ),
         ),
       db

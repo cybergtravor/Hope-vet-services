@@ -31,7 +31,7 @@ export const BUSINESS = {
   ],
   doctor: {
     name: 'Mukisa Isa',
-    role: 'Veterinary Practitioner (designation subject to credential confirmation)',
+    role: 'Veterinary practitioner',
     experience: 'Five years in the veterinary field',
     education: 'Bukalasa Agricultural College',
     shortIntro:
@@ -52,178 +52,67 @@ export const BUSINESS = {
 } as const;
 
 /**
- * Root-relative URLs to bundled photography stored in `src/assets/images/`.
- * Vite's `copy-unbundled-src-assets` plugin in `vite.config.ts` copies this directory
- * into `dist/src/assets/` during production builds so these paths keep working.
+ * Website photographs, stored in `public/images` at two widths (`-640` and `-1200`).
+ * `SafeImage` picks the smaller one on phones. These are illustrations, not pictures of the
+ * clinic or its staff, so captions and alternative text must not present them as such.
  */
 export const PHOTO_ASSETS = {
-  heroClinic: '/src/assets/images/hero_vet_clinic_1798574454151.jpg',
-  cattle: '/src/assets/images/cattle_livestock_uganda_1798574454775.jpg',
-  poultry: '/src/assets/images/poultry_farm_care_1798574455410.jpg',
-  goatsSheep: '/src/assets/images/goats_sheep_herd_1798574454639.jpg',
-  companionPets: '/src/assets/images/companion_cat_dog_1798574456032.jpg',
-  pharmacy: '/src/assets/images/vet_pharmacy_shelves_1798574456720.jpg',
-  pigs: '/src/assets/images/swine_pig_farm_uganda_1798574750480.jpg',
-  horse: '/src/assets/images/horse_care_paddock_1798574750464.jpg',
-  farmVisit: '/src/assets/images/vet_farm_visit_cattle_1798574751071.jpg',
-  vaccination: '/src/assets/images/vet_vaccination_care_1798574751324.jpg',
+  heroClinic: '/images/clinic-consultation-1200.webp',
+  cattle: '/images/cattle-1200.webp',
+  poultry: '/images/poultry-1200.webp',
+  goatsSheep: '/images/goats-sheep-1200.webp',
+  companionPets: '/images/pets-1200.webp',
+  pharmacy: '/images/pharmacy-shelves-1200.webp',
+  pigs: '/images/pigs-1200.webp',
+  horse: '/images/horse-1200.webp',
+  farmVisit: '/images/farm-visit-1200.webp',
+  vaccination: '/images/vaccination-1200.webp',
 } as const;
 
-/** Summary cards for the core veterinary services displayed on the home/services pages. */
-export const DETAILED_SERVICES = [
-  {
-    index: '01',
-    slug: 'pet-healthcare',
-    title: 'Pet Healthcare',
-    category: 'Companion Animals',
-    image: PHOTO_ASSETS.companionPets,
-    alt: 'Healthy dog and cat seated calmly in a veterinary clinic waiting room',
-    summary:
-      'Routine check-ups, illness diagnosis, treatment, vaccination, and parasite prevention for dogs and cats.',
-  },
-  {
-    index: '02',
-    slug: 'livestock-healthcare',
-    title: 'Livestock Healthcare',
-    category: 'Farm Animals',
-    image: PHOTO_ASSETS.cattle,
-    alt: 'Healthy dairy and East African cattle grazing on green pasture in Uganda',
-    summary:
-      'Clinical care, herd health planning, and field treatment for cattle, goats, sheep, pigs, and equines.',
-  },
-  {
-    index: '03',
-    slug: 'poultry-healthcare',
-    title: 'Poultry Healthcare',
-    category: 'Flock Health',
-    image: PHOTO_ASSETS.poultry,
-    alt: 'Healthy brown layer chickens inside a clean modern poultry house',
-    summary:
-      'Flock examinations, vaccination schedules, disease prevention, and practical biosecurity advice for poultry farmers.',
-  },
-  {
-    index: '04',
-    slug: 'animal-consultations',
-    title: 'Animal Consultations',
-    category: 'Clinical Care',
-    image: PHOTO_ASSETS.heroClinic,
-    alt: 'Veterinary doctor examining a dog with a stethoscope in a clinic',
-    summary:
-      'Structured consultations covering symptoms, nutrition, preventive care, and appropriate treatment options.',
-  },
-  {
-    index: '05',
-    slug: 'vaccination',
-    title: 'Vaccination',
-    category: 'Prevention',
-    image: PHOTO_ASSETS.vaccination,
-    alt: 'Veterinarian gently examining a young dog during a routine vaccination checkup',
-    summary:
-      'Scheduled immunisation programs for pets, livestock, and poultry flocks using properly stored vaccines.',
-  },
-  {
-    index: '06',
-    slug: 'deworming',
-    title: 'Deworming',
-    category: 'Parasite Control',
-    image: PHOTO_ASSETS.goatsSheep,
-    alt: 'East African goats and sheep grazing in a sunlit green paddock',
-    summary:
-      'Targeted internal and external parasite control schedules for dogs, cats, cattle, goats, sheep, and pigs.',
-  },
-  {
-    index: '07',
-    slug: 'disease-diagnosis-management',
-    title: 'Disease Diagnosis & Management',
-    category: 'Clinical Care',
-    image: PHOTO_ASSETS.pigs,
-    alt: 'Healthy pigs in a clean bright modern piggery in Uganda',
-    summary:
-      'Prompt assessment, differential diagnosis, containment guidance, and ongoing monitoring for animal illnesses.',
-  },
-  {
-    index: '08',
-    slug: 'animal-treatment',
-    title: 'Animal Treatment',
-    category: 'Clinical Care',
-    image: PHOTO_ASSETS.horse,
-    alt: 'Healthy glossy bay horse standing calmly in a sunlit green paddock',
-    summary:
-      'Responsible medication administration, wound care, supportive therapy, and recovery follow-up.',
-  },
-  {
-    index: '09',
-    slug: 'farm-visits',
-    title: 'Farm Visits',
-    category: 'Mobile Veterinary Care',
-    image: PHOTO_ASSETS.farmVisit,
-    alt: 'Veterinary doctor performing a field health check on a dairy cow in Uganda',
-    summary:
-      'On-site herd and flock evaluations, treatment, and management recommendations across Entebbe and nearby areas.',
-  },
-  {
-    index: '10',
-    slug: 'on-call-veterinary-services',
-    title: 'On-Call Veterinary Services',
-    category: 'Urgent Response',
-    image: PHOTO_ASSETS.pharmacy,
-    alt: 'Well-organized veterinary pharmacy shelving with medicines and animal supplies',
-    summary:
-      'Direct phone dispatch for urgent animal health cases, emergencies, and timely field consultations.',
-  },
-] as const;
+/** Maps photo addresses saved by earlier versions of the website editor to the current files. */
+const LEGACY_PHOTOS: Array<[prefix: string, photo: string]> = [
+  ['hero_vet_clinic', PHOTO_ASSETS.heroClinic],
+  ['cattle_livestock', PHOTO_ASSETS.cattle],
+  ['poultry_farm', PHOTO_ASSETS.poultry],
+  ['goats_sheep', PHOTO_ASSETS.goatsSheep],
+  ['companion_cat_dog', PHOTO_ASSETS.companionPets],
+  ['vet_pharmacy', PHOTO_ASSETS.pharmacy],
+  ['swine_pig', PHOTO_ASSETS.pigs],
+  ['horse_care', PHOTO_ASSETS.horse],
+  ['vet_farm_visit', PHOTO_ASSETS.farmVisit],
+  ['vet_vaccination', PHOTO_ASSETS.vaccination],
+];
 
-/** High-level shop category filters used on summary sections of the public website. */
-export const SHOP_CATEGORIES = [
-  { key: 'all', label: 'All Supplies' },
-  { key: 'medicine', label: 'Medicines' },
-  { key: 'vaccine', label: 'Vaccines' },
-  { key: 'dewormer', label: 'Dewormers' },
-  { key: 'feed', label: 'Animal Feeds' },
-  { key: 'supplement', label: 'Supplements' },
-  { key: 'poultry_supply', label: 'Poultry Supplies' },
-  { key: 'pet_supply', label: 'Pet Supplies' },
-  { key: 'equipment', label: 'Livestock Equipment' },
-] as const;
+export function resolvePhotoUrl(url: string): string {
+  if (!url.startsWith('/src/assets/images/')) return url;
+  const file = url.slice('/src/assets/images/'.length);
+  return LEGACY_PHOTOS.find(([prefix]) => file.startsWith(prefix))?.[1] ?? url;
+}
 
-/** Clinic differentiators displayed in the "Why Choose Us" section of the website. */
+/** What clients can expect, shown on the About page. */
 export const WHY_CHOOSE_US = [
   {
-    title: 'Five Years of Field Experience',
-    description:
-      'Practical hands-on experience caring for companion pets, poultry flocks, and livestock across varied clinical and farm settings.',
+    title: 'The animal is examined first',
+    description: 'We ask what you have seen, examine the animal, then explain what we think is wrong and the options.',
   },
   {
-    title: 'On-Call Veterinary Support',
-    description:
-      'Reach the veterinary team directly by phone or WhatsApp for urgent animal health concerns and scheduled farm visits.',
+    title: 'You can reach us by phone or WhatsApp',
+    description: 'Call when something is urgent, or send a photo and a short description if you are not sure.',
   },
   {
-    title: 'Comprehensive Animal Healthcare',
-    description:
-      'Support for dogs, cats, cattle, goats, sheep, pigs, poultry, and horses under one integrated veterinary practice.',
+    title: 'We come to the farm',
+    description: 'Herds and flocks are best seen where they live. Visits can be booked around Entebbe and nearby areas.',
   },
   {
-    title: 'Integrated Veterinary Shop',
-    description:
-      'Access medicines, vaccines, dewormers, feeds, supplements, and livestock supplies alongside professional dosing guidance.',
+    title: 'Medicines are explained',
+    description: 'You are told the dose, how long to give it, and how long to wait before using milk, meat or eggs.',
   },
   {
-    title: 'Customer-Focused Care',
-    description:
-      'Clear communication, honest advice, and practical follow-up aimed at supporting animal welfare and farm productivity.',
+    title: 'Records are kept',
+    description: 'Treatments and vaccination dates are written down, so the next visit starts from what is already known.',
   },
   {
-    title: 'Convenient Entebbe Road Location',
-    description:
-      'Located at Abaita Ababiri along Entebbe Road for convenient walk-in visits, supply pickup, and rapid dispatch nearby.',
+    title: 'Supplies in the same place',
+    description: 'The shop stocks medicines, dewormers, feeds and equipment, and you can ask the vet before you buy.',
   },
 ] as const;
-
-/** Logical workspaces rendered by the application shell. */
-export type AppEnvironment =
-  | 'public'
-  | 'clinic'
-  | 'pharmacy'
-  | 'staff'
-  | 'customer';

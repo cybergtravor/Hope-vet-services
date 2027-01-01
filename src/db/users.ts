@@ -2,8 +2,9 @@
  * @fileoverview User provisioning, dynamic RBAC role seeding, staff activity logging,
  * and dashboard record-count summary queries.
  */
-import { count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { db } from './index.ts';
+import { adminBootstrapEmails } from '../server/config.ts';
 import {
   animals,
   appointments,
@@ -40,12 +41,6 @@ export type AppRole =
   | 'field_officer'
   | 'customer';
 
-/**
- * Bootstrap email automatically assigned the `admin` role on first sign-in so
- * a fresh database is never locked out of administrative controls.
- * Change this carefully when transferring system ownership.
- */
-const ADMIN_BOOTSTRAP_EMAIL = 'jonahtiva90@gmail.com';
 
 // Cached promise prevents redundant INSERT attempts on concurrent requests.
 let rolesSeededPromise: Promise<void> | null = null;
@@ -88,6 +83,19 @@ export async function ensureBuiltinRoles(): Promise<void> {
     }
   })();
   return rolesSeededPromise;
+}
+
+/** Explains at start-up why nobody can reach the staff portal when no administrator exists yet. */
+export async function warnIfNoAdministrator(): Promise<void> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(users)
+    .where(and(eq(users.roleSlug, 'admin'), eq(users.isActive, true)));
+  if (Number(row?.value ?? 0) === 0 && adminBootstrapEmails().size === 0) {
+    console.warn(
+      'No administrator account exists. Set ADMIN_BOOTSTRAP_EMAILS to the owner\'s email address, restart, then sign in with that verified address.',
+    );
+  }
 }
 
 /**
@@ -153,7 +161,7 @@ export async function logStaffActivity(params: {
  * 1. Existing user matching `users.uid` — updates login timestamp and normalizes role fields.
  * 2. Pre-registered staff invitation (`uid` prefixed with `'pending:'`) matching email —
  *    claims the row by replacing the placeholder UID with the real Firebase UID.
- * 3. Brand-new account — assigns `'admin'` only if the email matches `ADMIN_BOOTSTRAP_EMAIL`,
+ * 3. Brand-new account — assigns `'admin'` only if the email is listed in `ADMIN_BOOTSTRAP_EMAILS`,
  *    otherwise defaults to least-privilege `'customer'`.
  */
 export async function getOrCreateUser(
@@ -170,27 +178,52 @@ export async function getOrCreateUser(
 
     if (existingByUid.length > 0) {
       const current = existingByUid[0];
-      const nextRoleSlug =
-        current.roleSlug && current.roleSlug !== 'customer'
-          ? current.roleSlug
-          : emailVerified && cleanEmail === ADMIN_BOOTSTRAP_EMAIL
-            ? 'admin'
-            : mapLegacyRoleToSlug(current.role);
-      const nextEnumRole = mapSlugToLegacyEnum(nextRoleSlug);
+      let roleSlug = current.roleSlug || mapLegacyRoleToSlug(current.role);
+      let claimed: typeof current | undefined;
 
-      const updated = await db
-        .update(users)
-        .set({
-          email: email || current.email,
-          fullName: fullName && !current.fullName ? fullName : current.fullName,
-          role: nextEnumRole,
-          roleSlug: nextRoleSlug,
-          lastLoginAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(users.uid, uid))
-        .returning();
-      return updated[0];
+      if (roleSlug === 'customer' && emailVerified) {
+        if (adminBootstrapEmails().has(cleanEmail)) {
+          roleSlug = 'admin';
+        } else {
+          // Staff invited before they had confirmed their address collect the role now.
+          [claimed] = await db
+            .select()
+            .from(users)
+            .where(eq(users.uid, `pending:${cleanEmail}`))
+            .limit(1);
+          if (claimed) roleSlug = claimed.roleSlug;
+        }
+      }
+
+      const nextName = current.fullName || fullName || '';
+      const nextEmail = cleanEmail || current.email;
+      const role = mapSlugToLegacyEnum(roleSlug);
+      const changed =
+        role !== current.role ||
+        roleSlug !== current.roleSlug ||
+        nextName !== current.fullName ||
+        nextEmail !== current.email;
+      const lastSeen = current.lastLoginAt?.getTime() ?? 0;
+      // This runs on every request, so only write when something changed or every five minutes.
+      if (!changed && Date.now() - lastSeen < 5 * 60_000) return current;
+
+      return await db.transaction(async (tx) => {
+        if (claimed) await tx.delete(users).where(eq(users.id, claimed.id));
+        const [updated] = await tx
+          .update(users)
+          .set({
+            email: nextEmail,
+            fullName: nextName,
+            role,
+            roleSlug,
+            jobTitle: claimed?.jobTitle || current.jobTitle,
+            lastLoginAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(users.uid, uid))
+          .returning();
+        return updated;
+      });
     }
 
     // Check if an administrator pre-registered this email (pending:<email>).
@@ -218,7 +251,7 @@ export async function getOrCreateUser(
     }
 
     const defaultRoleSlug =
-      emailVerified && cleanEmail === ADMIN_BOOTSTRAP_EMAIL ? 'admin' : 'customer';
+      emailVerified && adminBootstrapEmails().has(cleanEmail) ? 'admin' : 'customer';
     const defaultRole: AppRole = mapSlugToLegacyEnum(defaultRoleSlug);
 
     const inserted = await db

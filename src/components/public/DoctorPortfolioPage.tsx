@@ -6,30 +6,21 @@
  * `GET /api/public/portfolio` (education, experience, practice areas, gallery, and
  * consent-approved case studies only).
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useEffect, useState } from 'react';
-import {
-  Briefcase,
-  Calendar,
-  GraduationCap,
-  MapPin,
-  MessageCircle,
-  Phone,
-  Stethoscope,
-  UserRound,
-} from 'lucide-react';
+import { Calendar, Check, Phone } from 'lucide-react';
 import { BUSINESS } from '@/src/config/business.ts';
 import type {
   PublicPortfolioBundle,
   PublicSiteSettings,
 } from '@/src/types/domain.ts';
 import { SafeImage } from '@/src/components/shared/SafeImage.tsx';
-import { Button } from '@/src/components/ui/button.tsx';
+import { Link } from '@/src/lib/router.tsx';
+import { cn } from '@/src/lib/utils.ts';
+import { Button, buttonVariants } from '@/src/components/ui/button.tsx';
 import { usePageSeo } from '@/src/hooks/usePageSeo.ts';
 
-interface DoctorPortfolioPageProps {
-  settings: PublicSiteSettings;
-  onNavigate: (path: string) => void;
-}
+const heading = 'font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl';
 
 const GALLERY_LABELS: Record<string, string> = {
   all: 'All Photos',
@@ -41,10 +32,7 @@ const GALLERY_LABELS: Record<string, string> = {
   activity: 'Professional Activities',
 };
 
-export function DoctorPortfolioPage({
-  settings,
-  onNavigate,
-}: DoctorPortfolioPageProps) {
+export function DoctorPortfolioPage({ settings }: { settings: PublicSiteSettings }) {
   usePageSeo({
     title: 'Mukisa Isa – Veterinary Portfolio | Hope Veterinary Services',
     description:
@@ -59,13 +47,11 @@ export function DoctorPortfolioPage({
     cases: [],
     gallery: [],
   });
-  const [loading, setLoading] = useState(true);
   const [galleryFilter, setGalleryFilter] = useState('all');
   const [activeCaseId, setActiveCaseId] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     fetch('/api/public/portfolio')
       .then(async (res) => {
         if (!res.ok) throw new Error('Unable to load portfolio');
@@ -76,9 +62,6 @@ export function DoctorPortfolioPage({
       })
       .catch(() => {
         // Leave verified static foundation info visible if offline
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -99,303 +82,141 @@ export function DoctorPortfolioPage({
       ? portfolio.cases.find((c) => c.id === activeCaseId) ?? null
       : null;
 
-  const effectivePracticeAreas =
-    portfolio.practiceAreas.length > 0
-      ? portfolio.practiceAreas
-      : BUSINESS.doctor.areasOfPractice.map((title, idx) => ({
-          id: idx + 1,
-          title,
-          description:
-            'Offered through Hope Veterinary Services in Abaita Ababiri and on-call across Entebbe.',
-        }));
+  const hasBukalasa = portfolio.education.some((entry) =>
+    entry.institution.toLowerCase().includes('bukalasa'),
+  );
+  const practiceAreas = portfolio.practiceAreas.length
+    ? portfolio.practiceAreas
+    : BUSINESS.doctor.areasOfPractice.map((title, id) => ({ id, title, description: '' }));
 
   return (
     <div>
-      {/* 1. Professional Introduction */}
-      <section className="border-b border-sage-200 bg-sage-50/70 py-14 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-stretch gap-10 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:col-span-4">
-              <div className="overflow-hidden rounded-lg border border-sage-200 bg-white">
-                {settings.doctorPortraitUrl ? (
-                  <SafeImage
-                    src={settings.doctorPortraitUrl}
-                    alt={`Professional portrait of ${BUSINESS.doctor.name}`}
-                    className="aspect-[3/4] w-full"
-                    fallbackTitle={BUSINESS.doctor.name}
-                  />
-                ) : (
-                  <div className="flex aspect-[3/4] flex-col items-center justify-center bg-gradient-to-br from-sage-100 to-sage-200 p-8 text-center">
-                    <div className="flex h-24 w-24 items-center justify-center rounded-full border border-sage-300 bg-white text-forest-800">
-                      <UserRound className="h-12 w-12" aria-hidden="true" />
-                    </div>
-                    <p className="mt-5 font-display text-lg font-semibold text-ink-900">
-                      {BUSINESS.doctor.name}
-                    </p>
-                    <p className="mt-1 text-xs text-ink-600">
-                      Official portrait to be uploaded via Website CMS
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-col justify-center lg:col-span-8">
-              <p className="text-xs font-medium tracking-wide text-forest-700">
-                Professional Portfolio · {BUSINESS.name}
-              </p>
-              <h1 className="mt-3 font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-tight text-ink-900">
-                {BUSINESS.doctor.name}
-              </h1>
-              <p className="mt-2 text-base font-medium text-forest-800">
-                {designation}
-              </p>
-
-              <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-700">
-                {intro}
-              </p>
-
-              <dl className="mt-8 grid gap-6 border-y border-sage-200 py-5 sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-ink-500">Field Experience</dt>
-                  <dd className="mt-1 font-display text-base font-semibold text-ink-900">
-                    Five Years
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-500">Institution Attended</dt>
-                  <dd className="mt-1 font-display text-base font-semibold text-ink-900">
-                    {BUSINESS.doctor.education}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-500">Location</dt>
-                  <dd className="mt-1 font-display text-base font-semibold text-ink-900">
-                    Abaita Ababiri, Entebbe
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Button type="button" size="lg" onClick={() => onNavigate('/book')}>
-                  <Calendar className="h-4 w-4" aria-hidden="true" />
-                  Book an Appointment
-                </Button>
-                <a
-                  href={BUSINESS.phones[0].href}
-                  className="inline-flex h-11 items-center gap-2 rounded-md border border-sage-300 bg-white px-5 text-sm font-medium text-forest-900 hover:bg-sage-100 whitespace-nowrap"
-                >
-                  <Phone className="h-4 w-4 text-forest-700" aria-hidden="true" />
-                  Call {BUSINESS.phones[0].display}
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Biography */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-        <div className="grid gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <h2 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-              Biography
-            </h2>
-            <p className="mt-2 text-sm text-ink-500">
-              Prepared strictly from verified practice information.
-            </p>
-          </div>
-          <div className="lg:col-span-8 space-y-4 max-w-2xl text-base leading-relaxed text-ink-700">
-            <p>{bio}</p>
-            <p className="text-ink-600">
-              Working from Abaita Ababiri along Entebbe Road, {BUSINESS.doctor.name} supports
-              companion animal owners, poultry keepers, and livestock farmers with practical
-              examinations, preventive programs, treatment guidance, and dependable field visits.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Education & Professional Development */}
-      <section className="border-y border-sage-200 bg-white py-14 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <GraduationCap className="h-5 w-5 text-forest-800" aria-hidden="true" />
-            <h2 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-              Education & Professional Development
-            </h2>
-          </div>
-
-          <div className="mt-8 grid gap-6 md:grid-cols-2">
-            {/* Always show verified Bukalasa Agricultural College anchor if no custom Bukalasa row exists */}
-            {!portfolio.education.some((e) =>
-              e.institution.toLowerCase().includes('bukalasa'),
-            ) && (
-              <div className="rounded-lg border border-sage-200 bg-sage-50/50 p-6">
-                <p className="text-xs text-forest-700 font-medium">Education</p>
-                <h3 className="mt-2 font-display text-lg font-semibold text-ink-900">
-                  {BUSINESS.doctor.education}
-                </h3>
-                <p className="mt-2 text-sm text-ink-600">
-                  Specific qualification title, course name, and completion year will be displayed
-                  here once confirmed and published by administration.
-                </p>
-              </div>
-            )}
-
-            {portfolio.education.map((entry) => (
-              <article
-                key={entry.id}
-                className="rounded-lg border border-sage-200 bg-white p-6"
-              >
-                <p className="text-xs font-medium text-forest-700 capitalize">
-                  {entry.entryType}
-                  {entry.completionYear ? ` · ${entry.completionYear}` : ''}
-                </p>
-                <h3 className="mt-2 font-display text-lg font-semibold text-ink-900">
-                  {entry.institution}
-                </h3>
-                {(entry.qualification || entry.course) && (
-                  <p className="mt-1 text-sm font-medium text-ink-700">
-                    {[entry.qualification, entry.course].filter(Boolean).join(' — ')}
-                  </p>
-                )}
-                {entry.certificates && (
-                  <p className="mt-2 text-xs text-ink-600">
-                    Certificates: {entry.certificates}
-                  </p>
-                )}
-                {entry.notes && (
-                  <p className="mt-2 text-sm leading-relaxed text-ink-600">{entry.notes}</p>
-                )}
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Professional Experience */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-        <div className="flex items-center gap-2.5">
-          <Briefcase className="h-5 w-5 text-forest-800" aria-hidden="true" />
-          <h2 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Professional Experience
-          </h2>
-        </div>
-
-        <div className="mt-8 space-y-6">
-          <div className="rounded-lg border border-sage-200 bg-white p-6">
-            <p className="text-xs text-forest-700 font-medium">
-              Current Affiliation · Five Years in the Veterinary Field
-            </p>
-            <h3 className="mt-2 font-display text-lg font-semibold text-ink-900">
-              {BUSINESS.name}
-            </h3>
-            <p className="mt-1 text-sm text-ink-600">
-              {BUSINESS.location} — Veterinary consultations, animal examinations, livestock,
-              poultry and pet care, farm visits, and on-call support.
-            </p>
-          </div>
-
-          {portfolio.experience.map((exp) => (
-            <article
-              key={exp.id}
-              className="rounded-lg border border-sage-200 bg-white p-6"
-            >
-              <p className="text-xs text-ink-500 font-mono tabular-nums">
-                {[exp.startDate, exp.isCurrent ? 'Present' : exp.endDate]
-                  .filter(Boolean)
-                  .join(' — ') || 'Dates confirmed by administrator'}
-              </p>
-              <h3 className="mt-2 font-display text-lg font-semibold text-ink-900">
-                {exp.jobTitle} · {exp.organization}
-              </h3>
-              {exp.responsibilities && (
-                <p className="mt-2 text-sm leading-relaxed text-ink-700">
-                  {exp.responsibilities}
-                </p>
-              )}
-              {exp.achievements && (
-                <p className="mt-2 text-sm text-ink-600">
-                  <span className="font-medium text-ink-900">Key outcomes: </span>
-                  {exp.achievements}
-                </p>
-              )}
-            </article>
-          ))}
-
-          {!loading && portfolio.experience.length === 0 && (
-            <p className="text-xs text-ink-500">
-              Additional prior employment records can be published through the Portfolio CMS when
-              supplied and verified.
-            </p>
+      <section className="border-b border-sage-200 bg-sage-100">
+        <div
+          className={cn(
+            'mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:items-center lg:px-8 lg:py-16',
+            settings.doctorPortraitUrl && 'lg:grid-cols-[22rem_1fr] lg:gap-16',
           )}
-        </div>
-      </section>
-
-      {/* 5. Areas of Professional Practice (framed as business services offered) */}
-      <section className="border-y border-sage-200 bg-sage-50/70 py-14 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <h2 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-              Areas of Professional Practice
-            </h2>
-            <p className="mt-2 text-sm text-ink-600">
-              Core animal healthcare services offered through {BUSINESS.name} rather than formal
-              board-certified specialisations.
-            </p>
-          </div>
-
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {effectivePracticeAreas.map((area) => (
-              <div
-                key={area.id}
-                className="flex flex-col rounded-lg border border-sage-200 bg-white p-5"
+        >
+          {settings.doctorPortraitUrl && (
+            <SafeImage
+              src={settings.doctorPortraitUrl}
+              alt={`Portrait of ${BUSINESS.doctor.name}`}
+              className="aspect-[4/5] w-full max-w-sm rounded-2xl"
+              fallbackTitle={BUSINESS.doctor.name}
+              priority
+            />
+          )}
+          <div>
+            <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-forest-950 sm:text-5xl">
+              {BUSINESS.doctor.name}
+            </h1>
+            <p className="mt-2 text-lg font-semibold text-forest-800">{designation}</p>
+            <p className="mt-5 max-w-2xl text-lg leading-relaxed text-ink-700">{intro}</p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link to="/book" className={buttonVariants({ size: 'lg' })}>
+                <Calendar className="h-4 w-4" aria-hidden="true" />
+                Book a visit
+              </Link>
+              <a
+                href={BUSINESS.phones[0].href}
+                className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-sage-300 tabular-nums' })}
               >
-                <div className="flex items-start gap-2.5">
-                  <Stethoscope
-                    className="mt-0.5 h-4 w-4 shrink-0 text-forest-700"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <h3 className="font-display text-base font-semibold text-ink-900">
-                      {area.title}
-                    </h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink-600">
-                      {area.description}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
+                <Phone className="h-4 w-4" aria-hidden="true" />
+                {BUSINESS.phones[0].display}
+              </a>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 6. Veterinary Case Portfolio (Customer Consent Gated) */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-        <div className="max-w-2xl">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Veterinary Case Portfolio
-          </h2>
-          <p className="mt-2 text-sm text-ink-600">
-            Documented cases published only after administrator approval and verified customer
-            consent, with confidential owner details removed.
-          </p>
+      <div className="mx-auto grid max-w-7xl gap-14 px-4 py-14 sm:px-6 lg:grid-cols-[1.5fr_1fr] lg:gap-20 lg:px-8 lg:py-20">
+        <div className="space-y-14">
+          <section>
+            <h2 className={heading}>About {BUSINESS.doctor.name}</h2>
+            <p className="mt-4 whitespace-pre-line text-lg leading-relaxed text-ink-700">{bio}</p>
+          </section>
+
+          <section>
+            <h2 className={heading}>Experience</h2>
+            <ul className="mt-4 divide-y divide-sage-200 border-y border-sage-200">
+              <li className="py-5">
+                <h3 className="font-display text-lg font-semibold text-ink-900">{BUSINESS.name}</h3>
+                <p className="mt-1 text-base text-ink-600">
+                  {BUSINESS.doctor.experience}. Current practice in {BUSINESS.streetAddress}.
+                </p>
+              </li>
+              {portfolio.experience.map((job) => {
+                const dates = [job.startDate, job.isCurrent ? 'present' : job.endDate].filter(Boolean);
+                return (
+                  <li key={job.id} className="py-5">
+                    <h3 className="font-display text-lg font-semibold text-ink-900">
+                      {job.jobTitle}, {job.organization}
+                    </h3>
+                    {dates.length > 0 && (
+                      <p className="mt-1 text-sm tabular-nums text-ink-600">{dates.join(' to ')}</p>
+                    )}
+                    {job.responsibilities && (
+                      <p className="mt-2 text-base leading-relaxed text-ink-700">{job.responsibilities}</p>
+                    )}
+                    {job.achievements && (
+                      <p className="mt-2 text-base leading-relaxed text-ink-700">{job.achievements}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section>
+            <h2 className={heading}>Training</h2>
+            <ul className="mt-4 divide-y divide-sage-200 border-y border-sage-200">
+              {!hasBukalasa && (
+                <li className="py-5 font-display text-lg font-semibold text-ink-900">
+                  {BUSINESS.doctor.education}
+                </li>
+              )}
+              {portfolio.education.map((entry) => (
+                <li key={entry.id} className="py-5">
+                  <h3 className="font-display text-lg font-semibold text-ink-900">{entry.institution}</h3>
+                  <p className="mt-1 text-base text-ink-700">
+                    {[entry.qualification, entry.course, entry.completionYear].filter(Boolean).join(', ')}
+                  </p>
+                  {entry.certificates && (
+                    <p className="mt-1 text-base text-ink-600">Certificates: {entry.certificates}</p>
+                  )}
+                  {entry.notes && <p className="mt-1 text-base text-ink-600">{entry.notes}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
 
-        {portfolio.cases.length === 0 ? (
-          <div className="mt-8 rounded-lg border border-dashed border-sage-300 bg-sage-50/60 p-8 sm:p-10">
-            <h3 className="font-display text-base font-semibold text-ink-900">
-              Case studies awaiting approval and customer consent
-            </h3>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-600">
-              Genuine veterinary cases will be published here once documented, reviewed for
-              patient confidentiality, consented to by the animal owner, and approved in the
-              Portfolio CMS.
-            </p>
-          </div>
-        ) : (
+        <section className="h-fit rounded-2xl bg-sage-100 p-6 sm:p-8">
+          <h2 className="font-display text-xl font-bold tracking-tight text-ink-900">Ask about</h2>
+          <ul className="mt-4 space-y-3 text-base text-ink-800">
+            {practiceAreas.map((area) => (
+              <li key={area.id} className="flex gap-3">
+                <Check className="mt-1 h-4 w-4 shrink-0 text-forest-700" aria-hidden="true" />
+                <span>
+                  {area.title}
+                  {area.description && <span className="block text-sm text-ink-600">{area.description}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-6">
+            <Link to="/services" className="font-semibold text-forest-800 underline decoration-forest-200 decoration-2 underline-offset-4 hover:decoration-forest-700">
+              See all services
+            </Link>
+          </p>
+        </section>
+      </div>
+
+      {portfolio.cases.length > 0 && (
+      <section className="mx-auto max-w-7xl border-t border-sage-200 px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        <h2 className={heading}>Cases</h2>
+        <p className="mt-2 text-base text-ink-600">Shared with the owners’ permission.</p>
           <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {portfolio.cases.map((item) => (
               <article
@@ -435,14 +256,11 @@ export function DoctorPortfolioPage({
               </article>
             ))}
           </div>
-        )}
 
         {/* Case Detail Modal */}
         {selectedCase && (
-          <div
+          <Overlay
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            role="dialog"
-            aria-modal="true"
             aria-labelledby="case-detail-title"
           >
             <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-sage-200 bg-white p-6 sm:p-8">
@@ -508,24 +326,20 @@ export function DoctorPortfolioPage({
                 </Button>
               </div>
             </div>
-          </div>
+          </Overlay>
         )}
       </section>
+      )}
 
-      {/* 7. Professional Gallery */}
+      {portfolio.gallery.length > 0 && (
       <section className="border-t border-sage-200 bg-white py-14 lg:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h2 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-                Professional Gallery
+                Photos from the field
               </h2>
-              <p className="mt-2 text-sm text-ink-600">
-                Genuine photographs of examinations, consultations, farm visits, livestock,
-                poultry, and professional activities uploaded through the CMS.
-              </p>
             </div>
-            {portfolio.gallery.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(GALLERY_LABELS).map(([key, label]) => (
                   <button
@@ -542,16 +356,11 @@ export function DoctorPortfolioPage({
                   </button>
                 ))}
               </div>
-            )}
           </div>
 
           {filteredGallery.length === 0 ? (
             <div className="mt-8 rounded-lg border border-dashed border-sage-300 bg-sage-50/60 p-8 sm:p-10">
-              <p className="text-sm text-ink-600">
-                No professional activity photographs have been published yet. Authorised
-                administrators can upload genuine field and clinic photographs from the Website
-                CMS inside the portal.
-              </p>
+              <p className="text-base text-ink-600">No photos in this group yet.</p>
             </div>
           ) : (
             <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -587,70 +396,7 @@ export function DoctorPortfolioPage({
           )}
         </div>
       </section>
-
-      {/* 8. Contact and Booking */}
-      <section className="bg-forest-900 py-14 text-white lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-2xl">
-              <h2 className="font-display text-3xl font-bold tracking-tight text-white">
-                Contact & book with {BUSINESS.doctor.name}
-              </h2>
-              <p className="mt-3 text-base text-sage-100">
-                Available for consultations, examinations, livestock and poultry healthcare, farm
-                visits, and on-call veterinary assistance in Entebbe.
-              </p>
-              <div className="mt-5 flex flex-wrap gap-5 text-sm">
-                <span className="inline-flex items-center gap-1.5 text-sage-200">
-                  <MapPin className="h-4 w-4 text-gold-500" aria-hidden="true" />
-                  {BUSINESS.location}
-                </span>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-4 font-mono text-sm tabular-nums">
-                {BUSINESS.phones.map((phone) => (
-                  <a
-                    key={phone.raw}
-                    href={phone.href}
-                    className="inline-flex items-center gap-2 text-gold-100 hover:text-white hover:underline underline-offset-4"
-                  >
-                    <Phone className="h-4 w-4" aria-hidden="true" />
-                    Call {phone.display}
-                  </a>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-3 shrink-0">
-              <Button
-                type="button"
-                variant="gold"
-                size="lg"
-                onClick={() => onNavigate('/book')}
-              >
-                Book an Appointment
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="border-sage-200/40 bg-transparent text-white hover:bg-forest-800 hover:text-white"
-                onClick={() => onNavigate('/book?mode=on-call')}
-              >
-                Request Veterinary Services
-              </Button>
-              <a
-                href={BUSINESS.phones[0].whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-11 items-center gap-2 rounded-md border border-sage-200/40 px-5 text-sm font-medium text-white hover:bg-forest-800 whitespace-nowrap"
-              >
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                WhatsApp
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
+      )}
     </div>
   );
 }

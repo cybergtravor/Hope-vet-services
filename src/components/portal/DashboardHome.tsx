@@ -28,28 +28,28 @@ type DashboardViewKey = 'admin' | 'vet' | 'reception' | 'assistant' | 'pharmacy'
 const VIEW_LABELS: Record<DashboardViewKey, { label: string; title: string; subtitle: string }> = {
   admin: {
     label: 'Administrator',
-    title: 'Administrator Dashboard',
-    subtitle: 'Business overview, staff & permissions, finance, inventory alerts, audit logs, and sync status.',
+    title: 'Dashboard',
+    subtitle: 'Money, stock, accounts and recent activity.',
   },
   vet: {
     label: 'Veterinarian',
-    title: 'Veterinarian Dashboard',
-    subtitle: 'Appointments, patient approvals, emergencies, clinical records, follow-ups, lab, surgery, and prescriptions.',
+    title: 'Dashboard',
+    subtitle: 'Today’s animals, urgent requests and follow-ups.',
   },
   reception: {
     label: 'Receptionist',
-    title: 'Reception & Front-Desk Dashboard',
-    subtitle: 'Check-ins, check-outs, scheduling, customer enquiries, and on-call visit coordination.',
+    title: 'Reception',
+    subtitle: 'Who is coming today, messages and on-call requests.',
   },
   assistant: {
     label: 'Vet Assistant',
-    title: 'Veterinary Assistant Dashboard',
-    subtitle: 'Assigned appointments, ward observations, vaccination/deworming queues, and read-only instructions.',
+    title: 'Dashboard',
+    subtitle: 'Your appointments, animals in care and doses due.',
   },
   pharmacy: {
     label: 'Pharmacy & Shop',
-    title: 'Pharmacy & Shop Dashboard',
-    subtitle: 'Daily sales, prescription dispensing, stock & expiry alerts, suppliers, purchase orders, and returns.',
+    title: 'Pharmacy and shop',
+    subtitle: 'Today’s sales, medicines to dispense and stock to watch.',
   },
 };
 
@@ -255,7 +255,7 @@ export function DashboardHome({
             onClick={() => onSelectModule('sync')}
             className="font-semibold text-forest-900 hover:underline underline-offset-4"
           >
-            Open Sync Center
+            Open Open
           </button>
         </div>
       )}

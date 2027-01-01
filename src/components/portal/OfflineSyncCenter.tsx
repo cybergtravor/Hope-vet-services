@@ -1,7 +1,7 @@
 /**
  * @fileoverview Offline Synchronisation & Device Security Center (`OfflineSyncCenter`).
  * Displays pending/failed/conflicted IndexedDB queue items, pending file uploads,
- * server `sync_logs` audit history, manual Sync Now / Pull Snapshot triggers,
+ * server `sync_logs` audit history, manual Send now / Pull Snapshot triggers,
  * conflict resolution actions, and device-local Quick-Unlock PIN / auto-lock controls.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -459,10 +459,10 @@ export function OfflineSyncCenter() {
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Offline Synchronisation Center
+            Offline records
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Manage local IndexedDB storage, sync queues, conflict resolution, offline reports, and device security.
+            Work saved on this device and what is waiting to be sent.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +475,7 @@ export function OfflineSyncCenter() {
               disabled={!isOnline || pullBusy}
             >
               <HardDriveDownload className="h-4 w-4" aria-hidden="true" />
-              {pullBusy ? 'Downloading…' : 'Cache My Role Data'}
+              {pullBusy ? 'Downloading…' : 'Save records for offline'}
             </Button>
           )}
           <Button
@@ -485,7 +485,7 @@ export function OfflineSyncCenter() {
             disabled={!isOnline || isSyncing}
           >
             <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {isSyncing ? 'Synchronising…' : 'Sync Now'}
+            {isSyncing ? 'Synchronising…' : 'Send now'}
           </Button>
         </div>
       </div>
@@ -493,7 +493,7 @@ export function OfflineSyncCenter() {
       {/* Status KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 print:hidden">
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Connection Status</p>
+          <p className="text-xs font-medium text-ink-500">Connection Status</p>
           <p className="mt-2 flex items-center gap-2 font-display text-lg font-semibold text-ink-900">
             {isOnline ? (
               <Wifi className="h-4 w-4 text-forest-700" aria-hidden="true" />
@@ -504,32 +504,32 @@ export function OfflineSyncCenter() {
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Pending Records</p>
-          <p className="mt-2 font-mono text-2xl font-semibold text-ink-900 tabular-nums">
+          <p className="text-xs font-medium text-ink-500">Pending Records</p>
+          <p className="mt-2 text-2xl font-semibold text-ink-900 tabular-nums">
             {pendingRecordsCount}
           </p>
           {pendingFilesCount > 0 && (
-            <p className="text-[11px] text-ink-500">+ {pendingFilesCount} file(s)</p>
+            <p className="text-xs text-ink-500">+ {pendingFilesCount} file(s)</p>
           )}
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Failed Records</p>
-          <p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${failedCount > 0 ? 'text-red-700' : 'text-ink-900'}`}>
+          <p className="text-xs font-medium text-ink-500">Failed Records</p>
+          <p className={`mt-2 text-2xl font-semibold tabular-nums ${failedCount > 0 ? 'text-red-700' : 'text-ink-900'}`}>
             {failedCount}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Conflicts</p>
-          <p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${conflictCount > 0 ? 'text-gold-700' : 'text-ink-900'}`}>
+          <p className="text-xs font-medium text-ink-500">Conflicts</p>
+          <p className={`mt-2 text-2xl font-semibold tabular-nums ${conflictCount > 0 ? 'text-gold-700' : 'text-ink-900'}`}>
             {conflictCount}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-4">
-          <p className="text-[11px] font-medium text-ink-500">Last Successful Sync</p>
+          <p className="text-xs font-medium text-ink-500">Last Successful Sync</p>
           <p className="mt-2 text-xs font-medium text-ink-800">
             {lastSyncedAt ? new Date(lastSyncedAt).toLocaleString() : 'Not synced yet'}
           </p>
-          <p className="mt-0.5 font-mono text-[10px] text-ink-400 truncate">
+          <p className="mt-0.5 font-mono text-xs text-ink-400 truncate">
             Device: {getDeviceId()}
           </p>
         </div>
@@ -544,7 +544,7 @@ export function OfflineSyncCenter() {
                 ? 'Uploading pending files…'
                 : 'Synchronising queued records…'}
             </span>
-            <span className="font-mono tabular-nums">
+            <span className="tabular-nums">
               {progress.processed} / {progress.total} ({progressPct}%)
             </span>
           </div>
@@ -612,7 +612,7 @@ export function OfflineSyncCenter() {
                   Local IndexedDB Tables (Dexie v8)
                 </h2>
               </div>
-              <span className="text-[11px] text-ink-500">
+              <span className="text-xs text-ink-500">
                 Last role-scoped cache pull:{' '}
                 {lastPullAt ? new Date(lastPullAt).toLocaleString() : 'Never'}
               </span>
@@ -641,8 +641,8 @@ export function OfflineSyncCenter() {
                   ['Pending Files', localCounts.files],
                 ].map(([label, val]) => (
                   <div key={String(label)} className="rounded border border-sage-100 bg-sage-50/50 px-3 py-2">
-                    <p className="text-[10px] text-ink-500">{label}</p>
-                    <p className="font-mono text-sm font-semibold text-ink-900 tabular-nums">
+                    <p className="text-xs text-ink-500">{label}</p>
+                    <p className="text-sm font-semibold text-ink-900 tabular-nums">
                       {val}
                     </p>
                   </div>
@@ -650,7 +650,7 @@ export function OfflineSyncCenter() {
               </div>
             )}
             {pullScope.length > 0 && (
-              <div className="border-t border-sage-100 pt-3 text-[11px] text-ink-600">
+              <div className="border-t border-sage-100 pt-3 text-xs text-ink-600">
                 <strong>Role-restricted cache scope:</strong> {pullScope.join(' · ')}
               </div>
             )}
@@ -742,11 +742,11 @@ export function OfflineSyncCenter() {
                     <tr key={q.clientMutationId}>
                       <td className="px-4 py-3">
                         <div className="font-medium text-ink-900">{q.entityType}</div>
-                        <div className="font-mono text-[10px] text-ink-400">
+                        <div className="font-mono text-xs text-ink-400">
                           {q.operation} · {q.clientMutationId.slice(0, 12)}…
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-ink-600">
+                      <td className="px-4 py-3 text-xs text-ink-600">
                         {q.conflictPolicy ?? 'standard'}
                       </td>
                       <td className="px-4 py-3 capitalize font-medium">
@@ -764,13 +764,13 @@ export function OfflineSyncCenter() {
                           {q.status}
                         </span>
                         {q.status === 'error' && (
-                          <span className="block text-[10px] font-normal text-ink-500">
+                          <span className="block text-xs font-normal text-ink-500">
                             {q.errorKind === 'permanent' ? 'Needs review (paused)' : 'Transient (auto-retry)'}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-mono tabular-nums">{q.retryCount}</td>
-                      <td className="px-4 py-3 max-w-xs text-[11px] text-ink-600">
+                      <td className="px-4 py-3 tabular-nums">{q.retryCount}</td>
+                      <td className="px-4 py-3 max-w-xs text-xs text-ink-600">
                         {q.lastError
                           ? q.lastError
                           : q.serverAcknowledgement
@@ -863,7 +863,7 @@ export function OfflineSyncCenter() {
                 ) : (
                   history.map((h) => (
                     <tr key={h.id ?? `${h.clientMutationId}-${h.timestamp}`}>
-                      <td className="px-4 py-2.5 font-mono text-[10px] text-ink-500 whitespace-nowrap">
+                      <td className="px-4 py-2.5 font-mono text-xs text-ink-500 whitespace-nowrap">
                         {new Date(h.timestamp).toLocaleTimeString()}
                       </td>
                       <td className="px-4 py-2.5 text-ink-900">{h.entityType}</td>
@@ -884,7 +884,7 @@ export function OfflineSyncCenter() {
               <button
                 type="button"
                 onClick={() => void loadServerDiagnostics()}
-                className="text-[11px] font-medium text-forest-800 hover:underline"
+                className="text-xs font-medium text-forest-800 hover:underline"
               >
                 Refresh
               </button>
@@ -915,11 +915,11 @@ export function OfflineSyncCenter() {
                   serverLogs.slice(0, 25).map((l, idx) => (
                     <tr key={String(l['id'] ?? idx)}>
                       <td className="px-4 py-2.5 text-ink-900">{String(l['entityType'] ?? '')}</td>
-                      <td className="px-4 py-2.5 font-mono text-[10px] text-ink-500">
+                      <td className="px-4 py-2.5 font-mono text-xs text-ink-500">
                         {String(l['deviceId'] ?? '')}
                       </td>
                       <td className="px-4 py-2.5 capitalize">{String(l['status'] ?? '')}</td>
-                      <td className="px-4 py-2.5 font-mono text-[10px] text-ink-500 whitespace-nowrap">
+                      <td className="px-4 py-2.5 font-mono text-xs text-ink-500 whitespace-nowrap">
                         {l['createdAt'] ? new Date(String(l['createdAt'])).toLocaleString() : '—'}
                       </td>
                     </tr>
@@ -954,49 +954,49 @@ export function OfflineSyncCenter() {
             <dl className="grid gap-4 sm:grid-cols-3 text-sm">
               <div className="rounded-md border border-sage-100 p-4">
                 <dt className="text-xs text-ink-500">Local Sales Recorded</dt>
-                <dd className="mt-1 font-mono text-lg font-bold text-ink-900 tabular-nums">
+                <dd className="mt-1 text-lg font-bold text-ink-900 tabular-nums">
                   UGX {Math.round(offlineReportData.salesTotal).toLocaleString('en-UG')}
                 </dd>
-                <p className="mt-1 text-[11px] text-ink-500">
+                <p className="mt-1 text-xs text-ink-500">
                   {offlineReportData.salesCount} sale(s) · {offlineReportData.pendingSalesCount} pending sync
                 </p>
               </div>
               <div className="rounded-md border border-sage-100 p-4">
                 <dt className="text-xs text-ink-500">Payments Cached / Queued</dt>
-                <dd className="mt-1 font-mono text-lg font-bold text-ink-900 tabular-nums">
+                <dd className="mt-1 text-lg font-bold text-ink-900 tabular-nums">
                   UGX {Math.round(offlineReportData.paymentsTotal).toLocaleString('en-UG')}
                 </dd>
               </div>
               <div className="rounded-md border border-sage-100 p-4">
                 <dt className="text-xs text-ink-500">Expenses Cached / Queued</dt>
-                <dd className="mt-1 font-mono text-lg font-bold text-ink-900 tabular-nums">
+                <dd className="mt-1 text-lg font-bold text-ink-900 tabular-nums">
                   UGX {Math.round(offlineReportData.expensesTotal).toLocaleString('en-UG')}
                 </dd>
-                <p className="mt-1 text-[11px] text-ink-500">
+                <p className="mt-1 text-xs text-ink-500">
                   {offlineReportData.expensesCount} record(s)
                 </p>
               </div>
               <div className="rounded-md border border-sage-100 p-4">
                 <dt className="text-xs text-ink-500">Vaccination Logs Cached</dt>
-                <dd className="mt-1 font-mono text-lg font-bold text-ink-900 tabular-nums">
+                <dd className="mt-1 text-lg font-bold text-ink-900 tabular-nums">
                   {offlineReportData.vaxCount}
                 </dd>
               </div>
               <div className="rounded-md border border-sage-100 p-4">
                 <dt className="text-xs text-ink-500">Farm Visits Cached / Queued</dt>
-                <dd className="mt-1 font-mono text-lg font-bold text-ink-900 tabular-nums">
+                <dd className="mt-1 text-lg font-bold text-ink-900 tabular-nums">
                   {offlineReportData.farmVisitsCount}
                 </dd>
               </div>
               <div className="rounded-md border border-sage-100 p-4">
                 <dt className="text-xs text-ink-500">Unsynced Sales Value</dt>
-                <dd className="mt-1 font-mono text-lg font-bold text-gold-700 tabular-nums">
+                <dd className="mt-1 text-lg font-bold text-gold-700 tabular-nums">
                   UGX {Math.round(offlineReportData.pendingSalesTotal).toLocaleString('en-UG')}
                 </dd>
               </div>
             </dl>
           )}
-          <p className="text-[11px] text-ink-500">
+          <p className="text-xs text-ink-500">
             Note: Offline figures reflect locally cached and pending device records only. Final verified clinic totals are confirmed once all devices synchronise with the central server.
           </p>
         </div>
@@ -1116,7 +1116,7 @@ export function OfflineSyncCenter() {
                   </Button>
                 </div>
               )}
-              <div className="border-t border-sage-100 pt-3 flex items-center gap-2 text-[11px] text-ink-500">
+              <div className="border-t border-sage-100 pt-3 flex items-center gap-2 text-xs text-ink-500">
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 Registered Device ID: <span className="font-mono">{getDeviceId()}</span>
               </div>
@@ -1150,7 +1150,7 @@ export function OfflineSyncCenter() {
                       <tr key={s.id}>
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-ink-900">{s.deviceLabel}</div>
-                          <div className="font-mono text-[10px] text-ink-400">{s.deviceId}</div>
+                          <div className="font-mono text-xs text-ink-400">{s.deviceId}</div>
                         </td>
                         <td className="px-4 py-2.5 text-ink-600">{s.userName || s.userEmail}</td>
                         <td className="px-4 py-2.5">
@@ -1203,7 +1203,7 @@ export function OfflineSyncCenter() {
                       <tr key={d.id}>
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-ink-900">{d.deviceLabel}</div>
-                          <div className="font-mono text-[10px] text-ink-400">{d.deviceId}</div>
+                          <div className="font-mono text-xs text-ink-400">{d.deviceId}</div>
                         </td>
                         <td className="px-4 py-2.5 text-ink-600">{d.userEmail}</td>
                         <td className="px-4 py-2.5">

@@ -6,6 +6,7 @@
  * - `ContactPage`: Clinic location, phone/WhatsApp links, opening hours, interactive map,
  *   and offline-capable general enquiry submission form (`contact_messages`).
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -21,6 +22,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { PageHeader } from './PageHeader.tsx';
+import { Link } from '@/src/lib/router.tsx';
 import { BUSINESS } from '@/src/config/business.ts';
 import { DEFAULT_SERVICE_PAGES } from '@/src/config/services-catalog.ts';
 import { useOnlineStatus } from '@/src/hooks/useOnlineStatus.ts';
@@ -80,7 +83,7 @@ interface LookupResult {
 }
 
 function getTodayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function statusDisplayLabel(status: string): string {
@@ -421,7 +424,7 @@ export function AppointmentBookingPage({
           hasQueuedPhoto: hadOfflinePhoto,
           summary: `${payload.animalName} (${payload.animalSpecies}) · ${payload.serviceType} · ${payload.appointmentDate} at ${payload.appointmentTime}`,
           notificationNote:
-            'Connection dropped — your booking was saved on this device and is NOT confirmed yet. It will sync automatically when online.',
+            'The connection dropped, so your request is saved on this phone. The clinic has not received it yet. It will be sent when you are back online.',
         });
         resetForm();
       } else {
@@ -456,41 +459,22 @@ export function AppointmentBookingPage({
 
   return (
     <div>
-      {/* Header */}
-      <section className="border-b border-sage-200 bg-white py-14 lg:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-medium text-forest-700">
-            Appointments · No Account Required
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
-            Book a veterinary appointment.
-          </h1>
-          <p className="mt-3 max-w-2xl text-base leading-relaxed text-ink-600">
-            Select your preferred date and available time slot below. Every request is checked for
-            conflicts and reviewed by Hope Veterinary Services before confirmation.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-gold-400/60 bg-gold-50 px-4 py-3 text-xs text-ink-800">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-gold-700" aria-hidden="true" />
-            <span className="font-medium">
-              Emergency or sudden illness? Do not wait for a scheduled slot.
-            </span>
-            <button
-              type="button"
-              onClick={() => onNavigate('/on-call')}
-              className="inline-flex items-center gap-1.5 rounded-md bg-gold-600 px-3 py-1.5 font-semibold text-white hover:bg-gold-700"
-            >
-              Request On-Call Visit
-            </button>
-            <a
-              href={BUSINESS.phones[0].href}
-              className="inline-flex items-center gap-1 font-mono font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
-            >
-              <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-              {BUSINESS.phones[0].display}
-            </a>
-          </div>
-        </div>
-      </section>
+      <PageHeader
+        title="Book a visit"
+        description="Choose a day and time. The clinic will contact you to confirm it. You don’t need an account."
+      >
+        <p className="mt-5 text-base text-ink-800">
+          Is the animal very ill?{' '}
+          <a href={BUSINESS.phones[0].href} className="font-semibold tabular-nums text-forest-800 underline underline-offset-4">
+            Call {BUSINESS.phones[0].display}
+          </a>{' '}
+          or{' '}
+          <Link to="/on-call" className="font-semibold text-forest-800 underline underline-offset-4">
+            ask the vet to come to you
+          </Link>
+          .
+        </p>
+      </PageHeader>
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="grid gap-10 lg:grid-cols-12">
@@ -500,16 +484,16 @@ export function AppointmentBookingPage({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sage-100 pb-4">
                 <div>
                   <h2 className="font-display text-xl font-bold text-ink-900">
-                    Appointment Request Form
+                    Your visit
                   </h2>
                   <p className="mt-0.5 text-sm text-ink-600">
-                    Fields marked optional can be left blank.
+                    You can leave optional fields blank.
                   </p>
                 </div>
                 {!isOnline && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gold-700">
                     <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    Offline booking enabled
+                    You are offline
                   </span>
                 )}
               </div>
@@ -542,7 +526,7 @@ export function AppointmentBookingPage({
                           );
                         })()}
                         {submissionResult.bookingRef && (
-                          <span className="font-mono text-sm font-bold text-forest-900 tabular-nums">
+                          <span className="text-sm font-bold text-forest-900 tabular-nums">
                             Ref: {submissionResult.bookingRef}
                           </span>
                         )}
@@ -556,8 +540,8 @@ export function AppointmentBookingPage({
                       <p className="text-xs leading-relaxed text-ink-600">
                         {submissionResult.mode === 'submitted' ? (
                           <>
-                            This appointment is <strong>not confirmed yet</strong> until an
-                            authorised member of Hope Veterinary Services approves it.{' '}
+                            We have your request. It is <strong>not confirmed yet</strong>: the clinic will
+                            contact you.{' '}
                           </>
                         ) : null}
                         {submissionResult.notificationNote}
@@ -571,12 +555,12 @@ export function AppointmentBookingPage({
                             className="inline-flex h-9 items-center gap-2 rounded-md bg-forest-800 px-4 text-xs font-medium text-white hover:bg-forest-900"
                           >
                             <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                            Send Reference via WhatsApp
+                            Send on WhatsApp
                           </a>
                         )}
                         <a
                           href={BUSINESS.phones[0].href}
-                          className="inline-flex h-9 items-center gap-2 rounded-md border border-sage-300 bg-white px-4 font-mono text-xs font-medium text-forest-900 hover:bg-sage-50 tabular-nums"
+                          className="inline-flex h-9 items-center gap-2 rounded-md border border-sage-300 bg-white px-4 text-xs font-medium text-forest-900 hover:bg-sage-50 tabular-nums"
                         >
                           <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                           {BUSINESS.phones[0].display}
@@ -600,7 +584,7 @@ export function AppointmentBookingPage({
               <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-6">
                 {/* Customer Details */}
                 <fieldset className="space-y-4">
-                  <legend className="text-xs font-semibold uppercase tracking-wide text-forest-800">
+                  <legend className="text-sm font-semibold text-ink-900">
                     Owner / Contact Details
                   </legend>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -652,7 +636,7 @@ export function AppointmentBookingPage({
 
                 {/* Animal Details */}
                 <fieldset className="space-y-4 border-t border-sage-100 pt-5">
-                  <legend className="text-xs font-semibold uppercase tracking-wide text-forest-800">
+                  <legend className="text-sm font-semibold text-ink-900">
                     Animal Information
                   </legend>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -705,7 +689,7 @@ export function AppointmentBookingPage({
 
                 {/* Service & Scheduling */}
                 <fieldset className="space-y-4 border-t border-sage-100 pt-5">
-                  <legend className="text-xs font-semibold uppercase tracking-wide text-forest-800">
+                  <legend className="text-sm font-semibold text-ink-900">
                     Service & Preferred Time Slot
                   </legend>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -727,7 +711,7 @@ export function AppointmentBookingPage({
                       </Select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="bk-date">Preferred appointment date</Label>
+                      <Label htmlFor="bk-date">Date</Label>
                       <Input
                         id="bk-date"
                         type="date"
@@ -741,13 +725,13 @@ export function AppointmentBookingPage({
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <Label>Preferred appointment time</Label>
+                      <Label>Time</Label>
                       <span className="text-xs text-ink-500">
                         {checkingSlots
-                          ? 'Checking availability…'
+                          ? 'Checking times…'
                           : !isOnline
-                            ? 'Availability will be verified upon sync'
-                            : 'Taken slots are disabled to prevent double booking'}
+                            ? 'The clinic will check this time when you reconnect'
+                            : 'Crossed-out times are taken'}
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -760,7 +744,7 @@ export function AppointmentBookingPage({
                             type="button"
                             disabled={taken}
                             onClick={() => setAppointmentTime(slot.value)}
-                            className={`rounded-md border px-2 py-2 text-xs font-medium font-mono tabular-nums transition-colors ${
+                            className={`rounded-md border px-2 py-2 text-xs font-medium tabular-nums transition-colors ${
                               taken
                                 ? 'cursor-not-allowed border-sage-200 bg-sage-100 text-ink-400 line-through'
                                 : selected
@@ -776,7 +760,7 @@ export function AppointmentBookingPage({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="bk-desc">Description of concern</Label>
+                    <Label htmlFor="bk-desc">What is wrong?</Label>
                     <Textarea
                       id="bk-desc"
                       value={description}
@@ -852,16 +836,15 @@ export function AppointmentBookingPage({
 
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-sage-100 pt-5">
                   <p className="max-w-md text-xs text-ink-500">
-                    Submitting sends a booking request. Staff confirmation is required before the
-                    appointment is finalised.
+                    The visit is booked only when the clinic confirms it.
                   </p>
                   <Button type="submit" size="lg" disabled={submitting}>
                     <Calendar className="h-4 w-4" aria-hidden="true" />
                     {submitting
-                      ? 'Submitting…'
+                      ? 'Sending…'
                       : isOnline
-                        ? 'Submit Appointment Request'
-                        : 'Save Booking Offline'}
+                        ? 'Send request'
+                        : 'Save on this phone'}
                   </Button>
                 </div>
               </form>
@@ -872,11 +855,10 @@ export function AppointmentBookingPage({
           <div className="space-y-6 lg:col-span-4">
             <div className="rounded-lg border border-sage-200 bg-white p-6">
               <h2 className="font-display text-base font-semibold text-ink-900">
-                Check Booking Status
+                Check a booking
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-ink-600">
-                Enter your booking reference and phone number to check whether staff have confirmed
-                or rescheduled your request.
+                See if the clinic has confirmed your visit.
               </p>
               <form onSubmit={(e) => void handleLookup(e)} className="mt-4 space-y-3">
                 <div className="space-y-1">
@@ -903,7 +885,7 @@ export function AppointmentBookingPage({
                 </div>
                 <Button type="submit" variant="outline" size="sm" className="w-full" disabled={lookupLoading || !isOnline}>
                   <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                  {lookupLoading ? 'Checking…' : 'Check Status'}
+                  {lookupLoading ? 'Checking…' : 'Check'}
                 </Button>
               </form>
               {lookupError && (
@@ -924,7 +906,7 @@ export function AppointmentBookingPage({
                       <span className="font-mono font-semibold text-ink-900">
                         {lookupResult.record.bookingRef}
                       </span>
-                      <span className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                      <span className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold ${badge.className}`}>
                         {badge.label}
                       </span>
                     </div>
@@ -938,7 +920,7 @@ export function AppointmentBookingPage({
                         : lookupResult.record.animalSpecies}
                     </p>
                     {lookupResult.record.appointmentDate && (
-                      <p className="font-mono text-ink-600 tabular-nums">
+                      <p className="text-ink-600 tabular-nums">
                         {lookupResult.record.appointmentDate}
                         {lookupResult.record.appointmentTime
                           ? ` at ${lookupResult.record.appointmentTime}`
@@ -994,23 +976,23 @@ export function AppointmentBookingPage({
                             {String(d['serviceType'] ?? 'Appointment')}
                           </span>
                           <span
-                            className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                            className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}
                           >
                             {badge.label}
                           </span>
                         </div>
                         <p className="text-ink-600">
                           {String(d['animalName'] ?? '')} ({String(d['animalSpecies'] ?? '')}) ·{' '}
-                          <span className="font-mono tabular-nums">
+                          <span className="tabular-nums">
                             {String(d['appointmentDate'] ?? '')}{' '}
                             {String(d['appointmentTime'] ?? '')}
                           </span>
                         </p>
                         {badge.detail && rec.syncState === 'synced' && serverStatus && serverStatus !== 'pending' && (
-                          <p className="text-[11px] text-ink-500">{badge.detail}</p>
+                          <p className="text-xs text-ink-500">{badge.detail}</p>
                         )}
                         {ref && (
-                          <p className="font-mono text-[11px] font-semibold text-forest-900 tabular-nums">
+                          <p className="text-xs font-semibold text-forest-900 tabular-nums">
                             Ref: {ref}
                           </p>
                         )}
@@ -1033,7 +1015,7 @@ export function AppointmentBookingPage({
                   <a
                     key={p.raw}
                     href={p.href}
-                    className="flex items-center gap-2 font-mono text-sm font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
+                    className="flex items-center gap-2 text-sm font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
                   >
                     <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {p.display}
@@ -1123,18 +1105,10 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
 
   return (
     <div>
-      <section className="border-b border-sage-200 bg-white py-14 lg:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-medium text-forest-700">Contact & Location</p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
-            Reach Hope Veterinary Services.
-          </h1>
-          <p className="mt-3 max-w-2xl text-base leading-relaxed text-ink-600">
-            Located at {BUSINESS.location}. Call, message on WhatsApp, or send an inquiry using
-            the form below.
-          </p>
-        </div>
-      </section>
+      <PageHeader
+        title="Contact us"
+        description={`We are at ${BUSINESS.location}. Calling is the quickest way to reach us.`}
+      />
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16 space-y-12">
         {/* Top Row: Contact Details + Interactive Map */}
@@ -1152,8 +1126,8 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
               </div>
 
               <div className="border-t border-sage-100 pt-4 space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-forest-800">
-                  Telephone & WhatsApp
+                <p className="text-sm font-semibold text-ink-900">
+                  Phone and WhatsApp
                 </p>
                 {BUSINESS.phones.map((phoneItem) => (
                   <div
@@ -1162,7 +1136,7 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
                   >
                     <a
                       href={phoneItem.href}
-                      className="inline-flex items-center gap-2 font-mono text-sm font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
+                      className="inline-flex items-center gap-2 text-sm font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
                     >
                       <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                       {phoneItem.display}
@@ -1181,8 +1155,8 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
               </div>
 
               <div className="border-t border-sage-100 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-forest-800">
-                  Business Opening Hours
+                <p className="text-sm font-semibold text-ink-900">
+                  Opening hours
                 </p>
                 <div className="mt-2 flex items-start gap-2.5 text-sm text-ink-700">
                   <Clock className="mt-0.5 h-4 w-4 shrink-0 text-forest-700" aria-hidden="true" />
@@ -1190,8 +1164,7 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
                     <p className="whitespace-pre-line">{settings.openingHours}</p>
                   ) : (
                     <p className="text-ink-500">
-                      Opening hours will be listed once confirmed. Please call ahead before
-                      visiting.
+                      Please call before you come.
                     </p>
                   )}
                 </div>
@@ -1207,10 +1180,10 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
         {/* Contact Form */}
         <div className="rounded-lg border border-sage-200 bg-white p-6 sm:p-8 lg:max-w-3xl">
           <h2 className="font-display text-xl font-bold text-ink-900">
-            Send a General Message
+            Send a message
           </h2>
           <p className="mt-1 text-sm text-ink-600">
-            For booking a specific appointment slot, please use the Appointment Booking page.
+            To book a visit, use the booking page.
           </p>
 
           {sentMode && (
@@ -1221,8 +1194,8 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
               <p>
                 {sentMode === 'queued'
-                  ? 'Message saved offline. It will send automatically when your connection returns.'
-                  : 'Thank you for reaching out. Your message has been received by Hope Veterinary Services.'}
+                  ? 'Your message is saved on this phone. The clinic has not received it yet. It will be sent when you are back online.'
+                  : 'We have your message and will get back to you.'}
               </p>
             </div>
           )}
@@ -1296,7 +1269,7 @@ export function ContactPage({ settings }: { settings: PublicSiteSettings }) {
             <div className="pt-2">
               <Button type="submit" disabled={submitting}>
                 <Send className="h-4 w-4" aria-hidden="true" />
-                {submitting ? 'Sending…' : isOnline ? 'Send Message' : 'Save Message Offline'}
+                {submitting ? 'Sending…' : isOnline ? 'Send message' : 'Save on this phone'}
               </Button>
             </div>
           </form>

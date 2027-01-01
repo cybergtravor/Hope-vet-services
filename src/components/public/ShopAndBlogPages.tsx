@@ -3,6 +3,8 @@
  * `/blog/:slug`) pages. Shop hides expired stock and unapproved prices (enforced by
  * `GET /api/public/catalog`). Blog renders only published CMS articles from PostgreSQL.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -21,6 +23,7 @@ import { useOnlineStatus } from '@/src/hooks/useOnlineStatus.ts';
 import { queueOfflineMutation } from '@/src/lib/sync-engine.ts';
 import { createMutationId, formatUgx } from '@/src/lib/utils.ts';
 import { SafeImage } from '@/src/components/shared/SafeImage.tsx';
+import { PageHeader } from './PageHeader.tsx';
 import { Button } from '@/src/components/ui/button.tsx';
 import { Input, Label, Select, Textarea } from '@/src/components/ui/fields.tsx';
 import { usePageSeo } from '@/src/hooks/usePageSeo.ts';
@@ -98,9 +101,7 @@ function ProductEnquiryModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <Overlay
       aria-labelledby="enquiry-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 backdrop-blur-xs"
     >
@@ -239,7 +240,7 @@ function ProductEnquiryModal({
           </form>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -274,7 +275,7 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
       })
       .then((data) => {
         if (!cancelled) {
-          const todayIso = new Date().toISOString().slice(0, 10);
+          const todayIso = clinicToday();
           setProducts(
             data.products.filter((p) => !p.expiryDate || p.expiryDate >= todayIso),
           );
@@ -304,19 +305,10 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
 
   return (
     <div>
-      <section className="border-b border-sage-200 bg-sage-50/70 py-14 lg:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-medium text-forest-700">Veterinary Shop & Pharmacy</p>
-          <h1 className="mt-2 max-w-3xl font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
-            Animal health products, feeds, and farm equipment.
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-600">
-            Live catalogue connected to our pharmacy inventory. Expired stock is automatically
-            hidden, and prices appear only where approved for publication. Visit the shop or send
-            an enquiry — online checkout is not currently enabled.
-          </p>
-        </div>
-      </section>
+      <PageHeader
+        title="Veterinary shop"
+        description="Medicines, feeds and equipment. Send an enquiry or visit us to buy. We do not take payment on this website."
+      />
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -387,7 +379,7 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
               >
                 <div className="aspect-[16/10] w-full overflow-hidden bg-sage-100">
                   <SafeImage
-                    src={product.imageUrl || PHOTO_ASSETS.pharmacy}
+                    src={product.imageUrl || PHOTO_ASSETS.poultry}
                     alt={product.name}
                     className="h-full w-full"
                     fallbackTitle={product.name}
@@ -413,14 +405,14 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
 
                   <div className="mt-auto flex items-end justify-between gap-3 border-t border-sage-100 pt-4 mt-5">
                     <div>
-                      <p className="font-mono text-base font-semibold text-forest-800 tabular-nums">
+                      <p className="text-base font-semibold text-forest-800 tabular-nums">
                         {product.priceApproved && product.sellPriceUgx !== null
                           ? formatUgx(product.sellPriceUgx)
-                          : 'Price on enquiry'}
+                          : 'Ask for the price'}
                       </p>
                       <p className="text-xs text-ink-500">
                         Per {product.unit} ·{' '}
-                        {product.stockQty > 0 ? 'In stock' : 'Currently out of stock'}
+                        {product.stockQty > 0 ? 'In stock' : 'Out of stock'}
                       </p>
                     </div>
                     <Button
@@ -441,8 +433,8 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
             <div className="lg:col-span-5">
               <div className="aspect-[4/3] overflow-hidden rounded-lg border border-sage-200 bg-sage-100">
                 <SafeImage
-                  src={PHOTO_ASSETS.pharmacy}
-                  alt="Hope Veterinary Services pharmacy shelves"
+                  src={PHOTO_ASSETS.poultry}
+                  alt="Laying hens feeding in a poultry house"
                   className="h-full w-full"
                 />
               </div>
@@ -450,13 +442,13 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
             <div className="lg:col-span-7">
               <h2 className="font-display text-xl font-semibold text-ink-900">
                 {search || category !== 'all'
-                  ? 'No matching products in this view'
-                  : 'Catalogue items are being added'}
+                  ? 'No product matches'
+                  : 'Ask us about stock and prices'}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-ink-600">
                 {search || category !== 'all'
                   ? 'Try clearing your search or selecting All Products. You can also call or message us to check current shop stock.'
-                  : 'We do not publish placeholder prices or invented inventory. Products appear here automatically once entered and approved in the Shop Products manager.'}
+                  : 'Call or message us with what you need, and we will tell you if it is in stock and what it costs.'}
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
                 <a
@@ -654,17 +646,10 @@ export function BlogPage({
 
   return (
     <div>
-      <section className="border-b border-sage-200 bg-sage-50/70 py-14 lg:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-medium text-forest-700">Animal Health Blog</p>
-          <h1 className="mt-2 max-w-3xl font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
-            Educational guides for pet owners and farmers.
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-600">
-            Practical, responsible veterinary content published through Hope Veterinary Services.
-          </p>
-        </div>
-      </section>
+      <PageHeader
+        title="Animal health advice"
+        description="Short guides from the clinic for pet owners and farmers."
+      />
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="flex flex-wrap gap-1.5">
@@ -677,7 +662,7 @@ export function BlogPage({
                 : 'bg-sage-100 text-ink-700 hover:bg-sage-200'
             }`}
           >
-            All Topics
+            All topics
           </button>
           {BLOG_CATEGORIES.map((cat) => (
             <button
@@ -697,19 +682,18 @@ export function BlogPage({
 
         <div className="mt-10">
           {loading ? (
-            <p className="text-sm text-ink-500">Loading published articles…</p>
+            <p className="text-sm text-ink-500">Loading articles…</p>
           ) : error ? (
             <p className="text-sm text-red-700">{error}</p>
           ) : visiblePosts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-sage-300 bg-sage-50/70 p-10">
               <h2 className="font-display text-lg font-semibold text-ink-900">
                 {selectedCategory === 'all'
-                  ? 'Articles coming soon'
-                  : `No published articles under "${selectedCategory}" yet`}
+                  ? 'No articles yet'
+                  : `No articles about ${selectedCategory} yet`}
               </h2>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-600">
-                Educational articles created and published inside the Website CMS will appear here
-                automatically.
+                Ask the clinic directly if you have a question about your animal. We are happy to help.
               </p>
             </div>
           ) : (

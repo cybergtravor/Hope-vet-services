@@ -16,9 +16,11 @@
  * - Mutable clinical records carry an integer `version` column for optimistic locking (HTTP 409).
  * - Financial records (`invoices`, `payments`, `expenses`) are reversal-only; never hard-delete.
  */
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -115,7 +117,7 @@ export const customers = pgTable('customers', {
   customerType: text('customer_type').notNull().default('individual'), // individual | farm | commercial
   notes: text('notes'),
   // Customer self-registration & veterinarian approval workflow fields
-  approvalStatus: text('approval_status').notNull().default('approved'), // pending_approval | needs_info | approved | rejected | suspended
+  approvalStatus: text('approval_status').notNull().default('approved'), // pending_approval | needs_info | approved | rejected | suspended | merged (application linked to a clinic record)
   phoneNormalized: text('phone_normalized'),
   altContactName: text('alt_contact_name'),
   altContactPhone: text('alt_contact_phone'),
@@ -136,7 +138,12 @@ export const customers = pgTable('customers', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('customers_phone_idx').on(table.phone),
+  index('customers_approval_status_idx').on(table.approvalStatus),
+  // One sign-in belongs to one customer record.
+  uniqueIndex('customers_user_id_uniq').on(table.userId).where(sql`user_id is not null`),
+]);
 
 export const customerApprovalHistory = pgTable('customer_approval_history', {
   id: serial('id').primaryKey(),
@@ -151,7 +158,9 @@ export const customerApprovalHistory = pgTable('customer_approval_history', {
   actorName: text('actor_name').notNull(),
   actorRole: text('actor_role').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('customer_approval_history_customer_id_idx').on(table.customerId),
+]);
 
 export const farms = pgTable('farms', {
   id: serial('id').primaryKey(),
@@ -167,7 +176,9 @@ export const farms = pgTable('farms', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('farms_customer_id_idx').on(table.customerId),
+]);
 
 export const animals = pgTable('animals', {
   id: serial('id').primaryKey(),
@@ -199,7 +210,10 @@ export const animals = pgTable('animals', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('animals_customer_id_idx').on(table.customerId),
+  index('animals_farm_id_idx').on(table.farmId),
+]);
 
 // --- Pharmacy Inventory & Immutable Stock Movement Ledger ---
 export const products = pgTable('products', {
@@ -249,7 +263,12 @@ export const stockTransactions = pgTable('stock_transactions', {
     onDelete: 'set null',
   }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('stock_transactions_product_id_idx').on(table.productId),
+  index('stock_transactions_batch_id_idx').on(table.batchId),
+  index('stock_transactions_reference_idx').on(table.reference),
+  index('stock_transactions_created_at_idx').on(table.createdAt),
+]);
 
 // --- Clinical Records (Consultations, Prescriptions, Vaccinations, Farm Visits) ---
 export const consultations = pgTable('consultations', {
@@ -286,7 +305,10 @@ export const consultations = pgTable('consultations', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('consultations_animal_id_idx').on(table.animalId),
+  index('consultations_visit_date_idx').on(table.visitDate),
+]);
 
 export const prescriptions = pgTable('prescriptions', {
   id: serial('id').primaryKey(),
@@ -328,6 +350,8 @@ export const prescriptions = pgTable('prescriptions', {
   }),
   authorizedByName: text('authorized_by_name'),
   authorizedAt: timestamp('authorized_at'),
+  // Set when the medicine has been charged, so a consultation invoice cannot bill it twice.
+  invoiceId: integer('invoice_id').references((): AnyPgColumn => invoices.id, { onDelete: 'set null' }),
   status: text('status').notNull().default('pending'), // pending | dispensed | amended | cancelled
   dispensedByUserId: integer('dispensed_by_user_id').references(() => users.id, {
     onDelete: 'set null',
@@ -336,7 +360,13 @@ export const prescriptions = pgTable('prescriptions', {
   dispensedAt: timestamp('dispensed_at'),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('prescriptions_consultation_id_idx').on(table.consultationId),
+  index('prescriptions_animal_id_idx').on(table.animalId),
+  index('prescriptions_product_id_idx').on(table.productId),
+  index('prescriptions_invoice_id_idx').on(table.invoiceId),
+  index('prescriptions_status_idx').on(table.status),
+]);
 
 export const vaccinations = pgTable('vaccinations', {
   id: serial('id').primaryKey(),
@@ -357,7 +387,10 @@ export const vaccinations = pgTable('vaccinations', {
   administeredByName: text('administered_by_name'),
   notes: text('notes'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('vaccinations_animal_id_idx').on(table.animalId),
+  index('vaccinations_next_due_date_idx').on(table.nextDueDate),
+]);
 
 export const farmVisits = pgTable('farm_visits', {
   id: serial('id').primaryKey(),
@@ -386,7 +419,11 @@ export const farmVisits = pgTable('farm_visits', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('farm_visits_customer_id_idx').on(table.customerId),
+  index('farm_visits_farm_id_idx').on(table.farmId),
+  index('farm_visits_visit_date_idx').on(table.visitDate),
+]);
 
 // --- Invoices, Line Items & Reversal-Only Expenses ---
 export const invoices = pgTable('invoices', {
@@ -434,7 +471,12 @@ export const invoices = pgTable('invoices', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('invoices_customer_id_idx').on(table.customerId),
+  index('invoices_consultation_id_idx').on(table.consultationId),
+  index('invoices_issue_date_idx').on(table.issueDate),
+  index('invoices_status_idx').on(table.status),
+]);
 
 export const invoiceItems = pgTable('invoice_items', {
   id: serial('id').primaryKey(),
@@ -456,7 +498,10 @@ export const invoiceItems = pgTable('invoice_items', {
   unitPriceUgx: numeric('unit_price_ugx', { precision: 12, scale: 2 }).notNull().default('0'),
   discountUgx: numeric('discount_ugx', { precision: 12, scale: 2 }).notNull().default('0'),
   lineTotalUgx: numeric('line_total_ugx', { precision: 12, scale: 2 }).notNull().default('0'),
-});
+}, (table) => [
+  index('invoice_items_invoice_id_idx').on(table.invoiceId),
+  index('invoice_items_product_id_idx').on(table.productId),
+]);
 
 export const expenses = pgTable('expenses', {
   id: serial('id').primaryKey(),
@@ -480,7 +525,9 @@ export const expenses = pgTable('expenses', {
   }),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('expenses_expense_date_idx').on(table.expenseDate),
+]);
 
 // --- Public Intake, Appointments, Contact Messages & Sync Audit Trail ---
 export const serviceRequests = pgTable('service_requests', {
@@ -510,7 +557,11 @@ export const serviceRequests = pgTable('service_requests', {
   status: serviceRequestStatusEnum('status').notNull().default('pending'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('service_requests_customer_id_idx').on(table.customerId),
+  index('service_requests_status_idx').on(table.status),
+  index('service_requests_created_at_idx').on(table.createdAt),
+]);
 
 export const appointments = pgTable('appointments', {
   id: serial('id').primaryKey(),
@@ -546,7 +597,11 @@ export const appointments = pgTable('appointments', {
   }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('appointments_customer_id_idx').on(table.customerId),
+  index('appointments_appointment_date_idx').on(table.appointmentDate),
+  index('appointments_status_idx').on(table.status),
+]);
 
 export const contactMessages = pgTable('contact_messages', {
   id: serial('id').primaryKey(),
@@ -570,7 +625,10 @@ export const syncLogs = pgTable('sync_logs', {
   status: text('status').notNull(), // applied | duplicate | conflict | error
   details: jsonb('details'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('sync_logs_client_mutation_id_idx').on(table.clientMutationId),
+  index('sync_logs_created_at_idx').on(table.createdAt),
+]);
 
 // --- Website CMS & Veterinarian Portfolio ---
 export const blogPosts = pgTable('blog_posts', {
@@ -717,9 +775,12 @@ export const userSessions = pgTable('user_sessions', {
   userAgent: text('user_agent').notNull().default(''),
   ipAddress: text('ip_address').notNull().default(''),
   isRevoked: boolean('is_revoked').notNull().default(false),
+  revokedAt: timestamp('revoked_at'),
   lastSeenAt: timestamp('last_seen_at').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('user_sessions_user_id_idx').on(table.userId),
+]);
 
 export const userDevices = pgTable(
   'user_devices',
@@ -749,7 +810,9 @@ export const staffActivityLogs = pgTable('staff_activity_logs', {
   entityId: text('entity_id'),
   summary: text('summary').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('staff_activity_logs_created_at_idx').on(table.createdAt),
+]);
 
 // --- Suppliers, Purchases, Laboratory & Extended Clinical Modules ---
 export const suppliers = pgTable('suppliers', {
@@ -785,7 +848,9 @@ export const purchases = pgTable('purchases', {
     onDelete: 'set null',
   }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('purchases_supplier_id_idx').on(table.supplierId),
+]);
 
 export const labOrders = pgTable('lab_orders', {
   id: serial('id').primaryKey(),
@@ -812,7 +877,10 @@ export const labOrders = pgTable('lab_orders', {
   completedDate: text('completed_date'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('lab_orders_animal_id_idx').on(table.animalId),
+  index('lab_orders_consultation_id_idx').on(table.consultationId),
+]);
 
 export const speciesConfigs = pgTable('species_configs', {
   id: serial('id').primaryKey(),
@@ -839,7 +907,10 @@ export const dewormings = pgTable('dewormings', {
   administeredByName: text('administered_by_name'),
   notes: text('notes'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('dewormings_animal_id_idx').on(table.animalId),
+  index('dewormings_next_due_date_idx').on(table.nextDueDate),
+]);
 
 export const surgeries = pgTable('surgeries', {
   id: serial('id').primaryKey(),
@@ -861,7 +932,9 @@ export const surgeries = pgTable('surgeries', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('surgeries_animal_id_idx').on(table.animalId),
+]);
 
 export const hospitalisations = pgTable('hospitalisations', {
   id: serial('id').primaryKey(),
@@ -881,7 +954,9 @@ export const hospitalisations = pgTable('hospitalisations', {
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('hospitalisations_animal_id_idx').on(table.animalId),
+]);
 
 export const patientAttachments = pgTable('patient_attachments', {
   id: serial('id').primaryKey(),
@@ -894,7 +969,9 @@ export const patientAttachments = pgTable('patient_attachments', {
   notes: text('notes'),
   uploadedByName: text('uploaded_by_name'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('patient_attachments_animal_id_idx').on(table.animalId),
+]);
 
 export const followUpVisits = pgTable('follow_up_visits', {
   id: serial('id').primaryKey(),
@@ -917,9 +994,12 @@ export const followUpVisits = pgTable('follow_up_visits', {
   lastContactedAt: timestamp('last_contacted_at'),
   notes: text('notes'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('follow_up_visits_animal_id_idx').on(table.animalId),
+  index('follow_up_visits_due_date_idx').on(table.dueDate),
+]);
 
-// --- Phase 8: Pharmacy, Shop, Batch Tracking, POS & Suppliers ---
+// --- Pharmacy, Shop, Batch Tracking, POS & Suppliers ---
 export const productCategories = pgTable('product_categories', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -947,7 +1027,10 @@ export const productBatches = pgTable('product_batches', {
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('product_batches_product_id_idx').on(table.productId),
+  index('product_batches_expiry_date_idx').on(table.expiryDate),
+]);
 
 export const saleReturns = pgTable('sale_returns', {
   id: serial('id').primaryKey(),
@@ -966,6 +1049,7 @@ export const saleReturns = pgTable('sale_returns', {
   processedByName: text('processed_by_name'),
   restocked: boolean('restocked').notNull().default(false),
   itemsJson: jsonb('items_json').$type<Array<{
+    invoiceItemId?: number;
     productId: number | null;
     batchId: number | null;
     description: string;
@@ -973,7 +1057,10 @@ export const saleReturns = pgTable('sale_returns', {
     refundUgx: number;
   }>>().notNull().default([]),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('sale_returns_invoice_id_idx').on(table.invoiceId),
+  index('sale_returns_return_date_idx').on(table.returnDate),
+]);
 
 export const purchaseItems = pgTable('purchase_items', {
   id: serial('id').primaryKey(),
@@ -990,7 +1077,10 @@ export const purchaseItems = pgTable('purchase_items', {
   quantityReceived: integer('quantity_received').notNull().default(0),
   unitCostUgx: numeric('unit_cost_ugx', { precision: 12, scale: 2 }).notNull().default('0'),
   lineTotalUgx: numeric('line_total_ugx', { precision: 12, scale: 2 }).notNull().default('0'),
-});
+}, (table) => [
+  index('purchase_items_purchase_id_idx').on(table.purchaseId),
+  index('purchase_items_product_id_idx').on(table.productId),
+]);
 
 export const supplierPayments = pgTable('supplier_payments', {
   id: serial('id').primaryKey(),
@@ -1016,9 +1106,12 @@ export const supplierPayments = pgTable('supplier_payments', {
   }),
   recordedByName: text('recorded_by_name'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('supplier_payments_supplier_id_idx').on(table.supplierId),
+  index('supplier_payments_purchase_id_idx').on(table.purchaseId),
+]);
 
-// --- Phase 9: Financial Management, Payments & Cash Registers ---
+// --- Financial Management, Payments & Cash Registers ---
 export const expenseCategories = pgTable('expense_categories', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -1058,7 +1151,11 @@ export const payments = pgTable('payments', {
   recordedByName: text('recorded_by_name'),
   notes: text('notes'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('payments_invoice_id_idx').on(table.invoiceId),
+  index('payments_customer_id_idx').on(table.customerId),
+  index('payments_payment_date_idx').on(table.paymentDate),
+]);
 
 export const cashRegisters = pgTable('cash_registers', {
   id: serial('id').primaryKey(),
@@ -1097,7 +1194,9 @@ export const cashMovements = pgTable('cash_movements', {
   }),
   recordedByName: text('recorded_by_name'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('cash_movements_register_id_idx').on(table.registerId),
+]);
 
 // --- Append-Only Clinical Audit Trail (Immutable Medical Record History) ---
 export const clinicalAuditLogs = pgTable('clinical_audit_logs', {
@@ -1113,9 +1212,11 @@ export const clinicalAuditLogs = pgTable('clinical_audit_logs', {
   actorName: text('actor_name').notNull(),
   actorRole: text('actor_role').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('clinical_audit_logs_animal_id_idx').on(table.animalId),
+]);
 
-// --- Phase 12: Notifications, Preferences & External Delivery Tracking ---
+// --- Notifications, Preferences & External Delivery Tracking ---
 export const notifications = pgTable('notifications', {
   id: serial('id').primaryKey(),
   clientMutationId: text('client_mutation_id').unique(),
@@ -1142,7 +1243,11 @@ export const notifications = pgTable('notifications', {
   }),
   createdByName: text('created_by_name'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('notifications_recipient_user_id_idx').on(table.recipientUserId),
+  index('notifications_recipient_customer_id_idx').on(table.recipientCustomerId),
+  index('notifications_created_at_idx').on(table.createdAt),
+]);
 
 export const notificationReads = pgTable(
   'notification_reads',
@@ -1193,9 +1298,11 @@ export const notificationDeliveries = pgTable('notification_deliveries', {
   deliveredAt: timestamp('delivered_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('notification_deliveries_notification_id_idx').on(table.notificationId),
+]);
 
-// --- Phase 13: Herd Management, Clinical Reminders Log & Customer Feedback ---
+// --- Herd Management, Clinical Reminders Log & Customer Feedback ---
 export const herdEvents = pgTable('herd_events', {
   id: serial('id').primaryKey(),
   clientMutationId: text('client_mutation_id').unique(),
@@ -1221,7 +1328,10 @@ export const herdEvents = pgTable('herd_events', {
   recordedByName: text('recorded_by_name'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('herd_events_farm_id_idx').on(table.farmId),
+  index('herd_events_customer_id_idx').on(table.customerId),
+]);
 
 export const clinicalRemindersLog = pgTable('clinical_reminders_log', {
   id: serial('id').primaryKey(),
@@ -1241,7 +1351,9 @@ export const clinicalRemindersLog = pgTable('clinical_reminders_log', {
   sentAt: timestamp('sent_at').defaultNow().notNull(),
   sentByName: text('sent_by_name'),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('clinical_reminders_log_animal_id_idx').on(table.animalId),
+]);
 
 export const customerFeedback = pgTable('customer_feedback', {
   id: serial('id').primaryKey(),
@@ -1281,7 +1393,9 @@ export const customerFeedback = pgTable('customer_feedback', {
   publishedAsTestimonial: boolean('published_as_testimonial').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+  index('customer_feedback_customer_id_idx').on(table.customerId),
+]);
 
 // --- Drizzle Relational Query Definitions ---
 export const customersRelations = relations(customers, ({ many }) => ({

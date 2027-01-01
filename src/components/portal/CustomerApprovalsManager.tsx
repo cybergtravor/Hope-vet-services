@@ -12,12 +12,14 @@
  * - Every decision writes an immutable entry to `customer_approval_history` displaying
  *   who reviewed/approved the account, their role, the reason, and the exact timestamp.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
   Clock,
   HelpCircle,
+  Link2,
   MessageCircle,
   Phone,
   RefreshCw,
@@ -40,6 +42,17 @@ import { Input, Label, Textarea } from '@/src/components/ui/fields.tsx';
 
 type FilterStatus = CustomerApprovalStatus | 'all';
 type ActionModalType = 'approve' | 'reject' | 'request_info' | 'suspend' | 'reactivate';
+
+/** A record staff created earlier for what is probably the same person. */
+interface ClinicMatch {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  location: string;
+  animalCount: number;
+  createdAt: string;
+}
 
 interface CustomerApprovalListItem extends CustomerProfileInfo {
   userId: number | null;
@@ -85,6 +98,11 @@ const STATUS_META: Record<
     badgeClass: 'border-red-300 bg-red-100 text-red-900',
     icon: Ban,
   },
+  merged: {
+    label: 'Linked to clinic record',
+    badgeClass: 'border-sage-300 bg-sage-50 text-ink-700',
+    icon: Link2,
+  },
 };
 
 function formatDateTime(raw: string | null | undefined): string {
@@ -117,7 +135,7 @@ function StatusBadge({ status }: { status?: CustomerApprovalStatus }) {
   const meta = STATUS_META[key];
   const Icon = meta.icon;
   return (
-    <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+    <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
       <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       {meta.label}
     </span>
@@ -151,6 +169,7 @@ export function CustomerApprovalsManager({
   const [detailCustomer, setDetailCustomer] = useState<CustomerApprovalListItem | null>(null);
   const [detailAnimalCount, setDetailAnimalCount] = useState(0);
   const [detailHistory, setDetailHistory] = useState<CustomerApprovalHistoryEntry[]>([]);
+  const [clinicMatches, setClinicMatches] = useState<ClinicMatch[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   // Decision modal state
@@ -196,12 +215,14 @@ export function CustomerApprovalsManager({
           customer?: CustomerApprovalListItem;
           animalCount?: number;
           history?: CustomerApprovalHistoryEntry[];
+          clinicMatches?: ClinicMatch[];
           error?: string;
         };
         if (!res.ok) throw new Error(data.error ?? 'Failed to load customer details.');
         setDetailCustomer(data.customer ?? null);
         setDetailAnimalCount(data.animalCount ?? 0);
         setDetailHistory(data.history ?? []);
+        setClinicMatches(data.clinicMatches ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to load applicant profile.');
       } finally {
@@ -241,6 +262,28 @@ export function CustomerApprovalsManager({
       await Promise.all([loadDetail(detailCustomer.id), loadList()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Contact verification update failed.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleLink = async (match: ClinicMatch) => {
+    if (!detailCustomer || !isOnline) return;
+    setActionBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await authFetch(`/api/vet/customer-approvals/${detailCustomer.id}/link`, {
+        method: 'POST',
+        body: JSON.stringify({ clinicCustomerId: match.id }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Unable to link this account.');
+      setNotice(`${match.fullName}’s account is approved and linked to their clinic record.`);
+      setSelectedId(match.id);
+      await loadList();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to link this account.');
     } finally {
       setActionBusy(false);
     }
@@ -310,10 +353,10 @@ export function CustomerApprovalsManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Customer Account Approvals
+            New accounts
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Review self-registered clients, verify contact details, approve or manage portal access, and inspect the full audit trail.
+            Check who registered online and approve them.
           </p>
         </div>
         <Button
@@ -324,7 +367,7 @@ export function CustomerApprovalsManager({
           onClick={() => void loadList()}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Refresh Queue
+          Refresh
         </Button>
       </div>
 
@@ -370,7 +413,7 @@ export function CustomerApprovalsManager({
               >
                 <span>{t.label}</span>
                 <span
-                  className={`font-mono text-[11px] tabular-nums ${
+                  className={`text-xs tabular-nums ${
                     active ? 'text-gold-100' : 'text-ink-400'
                   }`}
                 >
@@ -427,13 +470,13 @@ export function CustomerApprovalsManager({
                           <p className="font-semibold text-sm text-ink-900 truncate">
                             {item.fullName}
                           </p>
-                          <p className="text-xs font-mono text-ink-500 tabular-nums truncate">
+                          <p className="text-xs text-ink-500 tabular-nums truncate">
                             {item.phone || 'No phone provided'}
                           </p>
                         </div>
                         <StatusBadge status={item.approvalStatus} />
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-500">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
                         <span className="truncate">{item.location || 'Location pending'}</span>
                         <span>· {formatSourceLabel(item.registrationSource)}</span>
                         {item.contactVerified && (
@@ -444,7 +487,7 @@ export function CustomerApprovalsManager({
                         )}
                       </div>
                       {item.createdAt && (
-                        <p className="text-[10px] text-ink-400">
+                        <p className="text-xs text-ink-400">
                           Submitted {formatDateTime(item.createdAt)}
                         </p>
                       )}
@@ -462,10 +505,10 @@ export function CustomerApprovalsManager({
             <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-sage-300 bg-white p-8 text-center">
               <UserCheck className="h-8 w-8 text-sage-400" aria-hidden="true" />
               <p className="mt-3 font-display text-sm font-semibold text-ink-900">
-                Select a customer to review
+                Select a client
               </p>
               <p className="mt-1 max-w-sm text-xs text-ink-500">
-                Open any applicant from the list to verify their contact details, approve or reject the registration, or review past approval history.
+                Their details and history show here.
               </p>
             </div>
           ) : detailLoading && !detailCustomer ? (
@@ -489,7 +532,7 @@ export function CustomerApprovalsManager({
                     {detailAnimalCount} linked animal(s)
                   </p>
                   {detailCustomer.userId === null && (
-                    <p className="mt-1.5 inline-flex items-center gap-1 rounded border border-gold-300 bg-gold-50 px-2 py-0.5 text-[11px] font-medium text-gold-800">
+                    <p className="mt-1.5 inline-flex items-center gap-1 rounded border border-gold-300 bg-gold-50 px-2 py-0.5 text-xs font-medium text-gold-800">
                       Offline application — no online login linked yet
                     </p>
                   )}
@@ -522,7 +565,7 @@ export function CustomerApprovalsManager({
               {/* Contact & Consent Grid */}
               <div className="grid gap-4 text-xs sm:grid-cols-2">
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Primary Contact
                   </p>
                   <p className="font-mono font-semibold text-ink-900">
@@ -538,7 +581,7 @@ export function CustomerApprovalsManager({
                 </div>
 
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Address & Alternative Contact
                   </p>
                   <p className="text-ink-900 font-medium">
@@ -551,7 +594,7 @@ export function CustomerApprovalsManager({
                 </div>
 
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Policy Acceptance
                   </p>
                   <p className="text-ink-700">
@@ -563,7 +606,7 @@ export function CustomerApprovalsManager({
                 </div>
 
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Verification & Review
                   </p>
                   <p className="text-ink-800 font-medium">
@@ -595,6 +638,46 @@ export function CustomerApprovalsManager({
                 </div>
               )}
 
+              {clinicMatches.length > 0 && (
+                <div className="rounded-lg border border-gold-300 bg-gold-50 p-4 text-xs text-ink-800">
+                  <p className="text-sm font-semibold text-ink-900">
+                    This may be an existing client
+                  </p>
+                  <p className="mt-1">
+                    The clinic already has a record with the same phone or email. Confirm with the
+                    client that it is theirs, then link it. Linking approves the account and lets
+                    them see the animals and history on that record.
+                  </p>
+                  <ul className="mt-3 space-y-2">
+                    {clinicMatches.map((match) => (
+                      <li
+                        key={match.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-gold-200 bg-white p-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-ink-900">{match.fullName}</p>
+                          <p className="text-ink-600">
+                            {[match.phone, match.email, match.location].filter(Boolean).join(' · ')}
+                          </p>
+                          <p className="text-ink-600">
+                            {match.animalCount} animal{match.animalCount === 1 ? '' : 's'} on record
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!isOnline || actionBusy}
+                          onClick={() => void handleLink(match)}
+                        >
+                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Approve and link
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* Veterinarian Action Bar */}
               <div className="flex flex-wrap gap-2 border-y border-sage-100 py-4">
                 <Button
@@ -618,7 +701,7 @@ export function CustomerApprovalsManager({
                     onClick={() => openDecisionModal('approve')}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Approve Account
+                    Approve
                   </Button>
                 )}
 
@@ -633,7 +716,7 @@ export function CustomerApprovalsManager({
                       onClick={() => openDecisionModal('request_info')}
                     >
                       <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                      Request More Info
+                      Ask for more information
                     </Button>
                     <Button
                       type="button"
@@ -659,7 +742,7 @@ export function CustomerApprovalsManager({
                     onClick={() => openDecisionModal('suspend')}
                   >
                     <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                    Suspend Account
+                    Suspend
                   </Button>
                 )}
 
@@ -671,7 +754,7 @@ export function CustomerApprovalsManager({
                     onClick={() => openDecisionModal('reactivate')}
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reactivate Account
+                    Reactivate
                   </Button>
                 )}
               </div>
@@ -697,11 +780,11 @@ export function CustomerApprovalsManager({
                               ? ` (${h.previousStatus.replace(/_/g, ' ')} → ${h.newStatus.replace(/_/g, ' ')})`
                               : ''}
                           </span>
-                          <span className="font-mono text-[11px] text-ink-400">
+                          <span className="font-mono text-xs text-ink-400">
                             {formatDateTime(h.createdAt)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-ink-600">
+                        <p className="text-xs text-ink-600">
                           By <span className="font-medium">{h.actorName}</span> ({h.actorRole})
                         </p>
                         {h.reason && (
@@ -721,7 +804,7 @@ export function CustomerApprovalsManager({
 
       {/* Decision Confirmation Modal */}
       {actionModal && detailCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form
             onSubmit={(e) => void handleExecuteDecision(e)}
             className="w-full max-w-md rounded-xl bg-white p-6 space-y-4 shadow-xl"
@@ -798,9 +881,9 @@ export function CustomerApprovalsManager({
                 {actionBusy
                   ? 'Saving…'
                   : actionModal === 'approve'
-                    ? 'Confirm Approval'
+                    ? 'Approve account'
                     : actionModal === 'reject'
-                      ? 'Confirm Rejection'
+                      ? 'Reject account'
                       : actionModal === 'request_info'
                         ? 'Send Request'
                         : actionModal === 'suspend'
@@ -809,7 +892,7 @@ export function CustomerApprovalsManager({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

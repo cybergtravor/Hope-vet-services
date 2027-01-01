@@ -4,6 +4,7 @@
  */
 import { useState } from 'react';
 import { Stethoscope } from 'lucide-react';
+import { resolvePhotoUrl } from '@/src/config/business.ts';
 import { cn } from '@/src/lib/utils.ts';
 
 interface SafeImageProps {
@@ -12,6 +13,10 @@ interface SafeImageProps {
   className?: string;
   wrapperClassName?: string;
   fallbackTitle?: string;
+  /** Set for the one large image visible when the page opens; all others load on scroll. */
+  priority?: boolean;
+  /** Rendered width, as in the HTML `sizes` attribute. */
+  sizes?: string;
 }
 
 export function SafeImage({
@@ -20,7 +25,10 @@ export function SafeImage({
   className,
   wrapperClassName,
   fallbackTitle,
+  priority = false,
+  sizes = '(min-width: 1024px) 50vw, 100vw',
 }: SafeImageProps) {
+  const photo = resolvePhotoUrl(src);
   const [failed, setFailed] = useState(false);
 
   if (failed) {
@@ -41,8 +49,17 @@ export function SafeImage({
 
   return (
     <img
-      src={src}
+      src={photo}
+      srcSet={
+        photo.startsWith('/images/') && photo.endsWith('-1200.webp')
+          ? `${photo.replace('-1200.webp', '-640.webp')} 640w, ${photo} 1200w`
+          : undefined
+      }
+      sizes={sizes}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={cn('object-cover', className)}

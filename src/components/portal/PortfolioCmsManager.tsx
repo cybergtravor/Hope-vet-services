@@ -1,5 +1,5 @@
 /**
- * @fileoverview Veterinarian Portfolio CMS Manager (`PortfolioCmsManager`).
+ * @fileoverview Veterinarian Vet profile Manager (`PortfolioCmsManager`).
  * Provides CRUD tabs for Mukisa Isa's education/training, experience, practice areas,
  * gallery photography, and consent-gated case studies (`customerConsent` + `isPublished`).
  */
@@ -164,7 +164,7 @@ export function PortfolioCmsManager() {
       if (caseRes.ok) setCases(((await caseRes.json()) as { items: PortfolioCaseRow[] }).items);
       if (galRes.ok) setGallery(((await galRes.json()) as { items: PortfolioGalleryRow[] }).items);
     } catch {
-      setError('Unable to load portfolio CMS records.');
+      setError('Could not load the vet’s profile.');
     }
   }, []);
 

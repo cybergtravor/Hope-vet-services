@@ -1,5 +1,5 @@
 /**
- * @fileoverview Staff Appointments, Calendar, Emergency & On-Call Queue & Contact Messages manager.
+ * @fileoverview Staff Appointments, Calendar, On-call requests & Messages manager.
  * Supports:
  * - List and interactive Month Calendar views with live slot-conflict warnings.
  * - Full appointment workflow: Pending, Approved, Confirmed, Rescheduled, In progress,
@@ -8,6 +8,8 @@
  * - Dedicated urgency-sorted Emergency & On-Call request queue with photo preview,
  *   Accept / Decline (with reason) / Schedule / Complete, assignment, Call & WhatsApp actions.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -118,7 +120,7 @@ const URGENCY_RANK: Record<string, number> = {
 };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function statusPillClass(status: string): string {
@@ -182,12 +184,14 @@ export function AppointmentsManager({
   canManage = true,
   isOnline = true,
   initialSubTab,
+  initialSearch = '',
   onOpenPatients,
   onOpenFarmVisits,
 }: {
   canManage?: boolean;
   isOnline?: boolean;
   initialSubTab?: SubTab;
+  initialSearch?: string;
   onOpenPatients?: () => void;
   onOpenFarmVisits?: () => void;
 } = {}) {
@@ -201,7 +205,7 @@ export function AppointmentsManager({
   const [statusFilter, setStatusFilter] = useState<'all' | AppointmentStatus>('all');
   const [onCallUrgencyFilter, setOnCallUrgencyFilter] = useState<'all' | 'emergency' | 'urgent' | 'soon' | 'routine'>('all');
   const [onCallStatusFilter, setOnCallStatusFilter] = useState<'all' | ServiceRequestStatus>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -259,6 +263,10 @@ export function AppointmentsManager({
   useEffect(() => {
     if (initialSubTab) setSubTab(initialSubTab);
   }, [initialSubTab]);
+
+  useEffect(() => {
+    if (initialSearch) setSearchQuery(initialSearch);
+  }, [initialSearch]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -710,16 +718,16 @@ export function AppointmentsManager({
             )}
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs font-bold text-forest-900 tabular-nums">
+                <span className="text-xs font-bold text-forest-900 tabular-nums">
                   {appt.bookingRef}
                 </span>
                 <span
-                  className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold ${statusPillClass(appt.status)}`}
+                  className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${statusPillClass(appt.status)}`}
                 >
                   {APPOINTMENT_STATUS_LABELS[appt.status] ?? appt.status}
                 </span>
                 {appt.hasConflict && ACTIVE_BOOKING_SET.has(appt.status) && (
-                  <span className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                  <span className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                     Slot Conflict
                   </span>
@@ -734,7 +742,7 @@ export function AppointmentsManager({
                 {appt.animalAge ? `, ${appt.animalAge}` : ''}) · Location: {appt.location}
               </p>
               {(appt.assignedToName || arrivedTime || completedTime) && (
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-600">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-ink-600">
                   {appt.assignedToName && (
                     <span className="inline-flex items-center gap-1 font-medium text-forest-800">
                       <UserCheck className="h-3 w-3" aria-hidden="true" />
@@ -759,11 +767,11 @@ export function AppointmentsManager({
           </div>
 
           <div className="text-right text-xs">
-            <p className="inline-flex items-center gap-1.5 font-mono font-semibold text-ink-900 tabular-nums">
+            <p className="inline-flex items-center gap-1.5 font-semibold text-ink-900 tabular-nums">
               <Calendar className="h-3.5 w-3.5 text-forest-700" aria-hidden="true" />
               {appt.appointmentDate} at {appt.appointmentTime}
             </p>
-            <p className="mt-1 font-mono text-ink-600 tabular-nums">{appt.phone}</p>
+            <p className="mt-1 text-ink-600 tabular-nums">{appt.phone}</p>
             {appt.email && <p className="text-ink-500">{appt.email}</p>}
           </div>
         </div>
@@ -1069,18 +1077,17 @@ export function AppointmentsManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Appointments & Emergency Queue
+            Appointments
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Manage clinic & field appointments in list or calendar view, resolve conflicts, and
-            triage urgent on-call requests.
+            Bookings, on-call requests and messages.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canManage && (
             <Button type="button" size="sm" onClick={() => setShowNewModal(true)}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New Appointment
+              New appointment
             </Button>
           )}
           <Button type="button" variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading}>
@@ -1114,7 +1121,7 @@ export function AppointmentsManager({
         <div className="flex items-start gap-2.5 rounded-md border border-sage-200 bg-sage-50 px-4 py-3 text-xs text-ink-700">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-gold-700" aria-hidden="true" />
           <p>
-            Automated email and SMS providers are not configured yet. Use the{' '}
+            Automatic email and SMS are not set up yet. Use the{' '}
             <strong>WhatsApp</strong> links below to notify customers directly.
           </p>
         </div>
@@ -1150,9 +1157,9 @@ export function AppointmentsManager({
               subTab === 'on_call' ? 'bg-forest-800 text-white' : 'text-ink-600 hover:bg-sage-100'
             }`}
           >
-            Emergency & On-Call Queue ({requests.length})
+            On-call requests ({requests.length})
             {openEmergencyCount > 0 && (
-              <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded bg-rose-600 px-1.5 py-0.5 text-xs font-bold text-white">
                 {openEmergencyCount}
               </span>
             )}
@@ -1164,7 +1171,7 @@ export function AppointmentsManager({
               subTab === 'messages' ? 'bg-forest-800 text-white' : 'text-ink-600 hover:bg-sage-100'
             }`}
           >
-            Contact Messages ({messages.length})
+            Messages ({messages.length})
           </button>
         </div>
         <div className="relative w-full sm:w-64">
@@ -1274,7 +1281,7 @@ export function AppointmentsManager({
                     </Button>
                   </div>
                 </div>
-                <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-ink-500 pb-2">
+                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-ink-500 pb-2">
                   {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                     <div key={d}>{d}</div>
                   ))}
@@ -1302,7 +1309,7 @@ export function AppointmentsManager({
                         }`}
                       >
                         <div className="flex w-full items-center justify-between">
-                          <span className={`text-xs font-mono tabular-nums ${isToday ? 'font-bold text-forest-900' : 'text-ink-700'}`}>
+                          <span className={`text-xs tabular-nums ${isToday ? 'font-bold text-forest-900' : 'text-ink-700'}`}>
                             {cell.day}
                           </span>
                           {hasDayConflict && (
@@ -1311,7 +1318,7 @@ export function AppointmentsManager({
                         </div>
                         {dayItems.length > 0 && (
                           <div className="w-full space-y-1">
-                            <span className="inline-block rounded bg-forest-800 px-1 py-0.2 text-[10px] font-semibold text-white">
+                            <span className="inline-block rounded bg-forest-800 px-1 py-0.2 text-xs font-semibold text-white">
                               {dayItems.length}
                             </span>
                             <div className="flex flex-wrap gap-0.5">
@@ -1371,7 +1378,7 @@ export function AppointmentsManager({
         </div>
       )}
 
-      {/* Dedicated Emergency & On-Call Queue Tab */}
+      {/* Dedicated On-call requests Tab */}
       {subTab === 'on_call' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1443,19 +1450,19 @@ export function AppointmentsManager({
                       <div>
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           {req.bookingRef && (
-                            <span className="font-mono font-bold text-forest-900 tabular-nums">
+                            <span className="font-bold text-forest-900 tabular-nums">
                               {req.bookingRef}
                             </span>
                           )}
                           <span
-                            className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold ${getUrgencyBadgeClass(req.urgency)}`}
+                            className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${getUrgencyBadgeClass(req.urgency)}`}
                           >
                             {req.requestKind === 'on_call'
                               ? formatUrgencyLabel(req.urgency)
                               : req.requestKind?.replace(/_/g, ' ') ?? 'Enquiry'}
                           </span>
                           <span
-                            className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold ${statusPillClass(req.status)}`}
+                            className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${statusPillClass(req.status)}`}
                           >
                             {statusLabel}
                           </span>
@@ -1471,7 +1478,7 @@ export function AppointmentsManager({
                           <span className="font-medium capitalize">{req.preferredContactMethod ?? 'phone'}</span>
                         </p>
                         {req.assignedToName && (
-                          <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-forest-800">
+                          <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-forest-800">
                             <UserCheck className="h-3 w-3" aria-hidden="true" />
                             Assigned to: {req.assignedToName}
                           </p>
@@ -1481,11 +1488,11 @@ export function AppointmentsManager({
                     <div className="text-right text-xs space-y-1">
                       <a
                         href={`tel:${req.phone}`}
-                        className="block font-mono font-semibold text-forest-900 hover:underline tabular-nums"
+                        className="block font-semibold text-forest-900 hover:underline tabular-nums"
                       >
                         {req.phone}
                       </a>
-                      <span className="text-[11px] text-ink-500">
+                      <span className="text-xs text-ink-500">
                         {new Date(req.createdAt).toLocaleString()}
                       </span>
                     </div>
@@ -1695,7 +1702,7 @@ export function AppointmentsManager({
         </div>
       )}
 
-      {/* Contact Messages Tab */}
+      {/* Messages Tab */}
       {subTab === 'messages' && (
         <div className="space-y-4">
           {filteredMessages.length === 0 ? (
@@ -1709,16 +1716,16 @@ export function AppointmentsManager({
                   <div>
                     <div className="flex items-center gap-2 text-xs">
                       <Mail className="h-3.5 w-3.5 text-forest-700" aria-hidden="true" />
-                      <span className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold capitalize ${statusPillClass(msg.status)}`}>
+                      <span className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold capitalize ${statusPillClass(msg.status)}`}>
                         {msg.status}
                       </span>
-                      <span className="font-mono text-ink-400 tabular-nums">
+                      <span className="text-ink-400 tabular-nums">
                         {new Date(msg.createdAt).toLocaleString()}
                       </span>
                     </div>
                     <h3 className="mt-1 font-display text-base font-semibold text-ink-900">{msg.subject}</h3>
                     <p className="text-xs text-ink-600">
-                      {msg.fullName} · <span className="font-mono tabular-nums">{msg.phone}</span>
+                      {msg.fullName} · <span className="tabular-nums">{msg.phone}</span>
                       {msg.email ? ` · ${msg.email}` : ''}
                     </p>
                   </div>
@@ -1746,10 +1753,8 @@ export function AppointmentsManager({
 
       {/* New Walk-In / Phone Appointment Modal */}
       {showNewModal && (
-        <div
+        <Overlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="new-appt-title"
         >
           <form
@@ -1851,15 +1856,13 @@ export function AppointmentsManager({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {/* Decline Modal (Appointment or On-Call Request) */}
       {declineTarget && (
-        <div
+        <Overlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="decline-modal-title"
         >
           <form
@@ -1890,15 +1893,13 @@ export function AppointmentsManager({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {/* Inline Confirmation Dialog */}
       {confirmAction && (
-        <div
+        <Overlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="appt-confirm-title"
         >
           <div className="w-full max-w-md rounded-xl border border-sage-200 bg-white p-6 shadow-xl space-y-4">
@@ -1947,7 +1948,7 @@ export function AppointmentsManager({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

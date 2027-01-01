@@ -3,6 +3,7 @@
  * Triggers the native browser install prompt on Chrome/Edge/Android or displays manual
  * "Add to Home Screen" instructions on iOS Safari. Hidden once installed as standalone.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { usePWAInstall } from '@/src/hooks/usePWAInstall.ts';
@@ -46,10 +47,8 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
         </Button>
 
         {showIOSGuide && (
-          <div
+          <Overlay
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            role="dialog"
-            aria-modal="true"
             aria-labelledby="ios-install-title"
           >
             <div className="w-full max-w-sm rounded-lg border border-sage-200 bg-white p-6">
@@ -75,7 +74,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
                 Close
               </Button>
             </div>
-          </div>
+          </Overlay>
         )}
       </>
     );

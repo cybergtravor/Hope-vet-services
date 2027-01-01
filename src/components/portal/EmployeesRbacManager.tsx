@@ -279,11 +279,10 @@ export function EmployeesRbacManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Employees, Roles & Access Control
+            Staff and access
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Register staff, activate or deactivate accounts, manage role-based permissions, and
-            monitor active sessions and devices.
+            Who can sign in, and what each role may do.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading}>
@@ -337,7 +336,7 @@ export function EmployeesRbacManager({
               <div className="flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-forest-800" aria-hidden="true" />
                 <h2 className="font-display text-base font-semibold text-ink-900">
-                  Register or Pre-Authorise Staff Account
+                  Add a staff member
                 </h2>
               </div>
               <p className="text-xs text-ink-600">
@@ -445,13 +444,13 @@ export function EmployeesRbacManager({
                         <p className="font-medium text-ink-900">
                           {member.fullName || 'Unnamed user'}
                           {member.uid.startsWith('pending:') ? (
-                            <span className="ml-2 text-[10px] font-semibold text-gold-700">
+                            <span className="ml-2 text-xs font-semibold text-gold-700">
                               Awaiting first sign-in
                             </span>
                           ) : null}
                         </p>
                         <p className="text-ink-500">{member.email}</p>
-                        {member.jobTitle && <p className="text-[11px] text-ink-400">{member.jobTitle}</p>}
+                        {member.jobTitle && <p className="text-xs text-ink-400">{member.jobTitle}</p>}
                       </td>
                       <td className="px-5 py-3">
                         {canManageEmployees ? (
@@ -482,7 +481,7 @@ export function EmployeesRbacManager({
                           {member.isActive ? 'Active' : 'Deactivated'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-ink-500 tabular-nums">
+                      <td className="px-5 py-3 text-ink-500 tabular-nums">
                         {member.lastLoginAt
                           ? new Date(member.lastLoginAt).toLocaleString()
                           : 'Never'}
@@ -529,9 +528,9 @@ export function EmployeesRbacManager({
                 >
                   <div>
                     <p className="font-semibold text-ink-900">{r.name}</p>
-                    <p className="mt-0.5 text-[11px] text-ink-500 line-clamp-2">{r.description}</p>
+                    <p className="mt-0.5 text-xs text-ink-500 line-clamp-2">{r.description}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-ink-500 shrink-0 tabular-nums">
+                  <span className="text-xs text-ink-500 shrink-0 tabular-nums">
                     {r.slug === 'admin' ? 'All' : r.permissions.length}
                   </span>
                 </button>
@@ -708,12 +707,12 @@ export function EmployeesRbacManager({
                         <p className="font-medium text-ink-900">
                           {dev.deviceLabel}
                           {dev.deviceId === currentDeviceId ? (
-                            <span className="ml-2 text-[10px] font-semibold text-forest-800">
+                            <span className="ml-2 text-xs font-semibold text-forest-800">
                               This device
                             </span>
                           ) : null}
                         </p>
-                        <p className="font-mono text-[11px] text-ink-500">{dev.deviceId}</p>
+                        <p className="font-mono text-xs text-ink-500">{dev.deviceId}</p>
                       </td>
                       <td className="px-5 py-3 text-ink-700">{dev.userEmail || dev.userName}</td>
                       <td className="px-5 py-3">
@@ -729,7 +728,7 @@ export function EmployeesRbacManager({
                           {dev.isBlocked ? 'Blocked' : dev.isTrusted ? 'Trusted' : 'Standard'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-ink-500 tabular-nums">
+                      <td className="px-5 py-3 text-ink-500 tabular-nums">
                         {new Date(dev.lastSeenAt).toLocaleString()}
                       </td>
                       <td className="px-5 py-3 text-right space-x-2">
@@ -804,7 +803,7 @@ export function EmployeesRbacManager({
                           {s.isRevoked ? 'Revoked' : 'Active'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-ink-500 tabular-nums">
+                      <td className="px-5 py-3 text-ink-500 tabular-nums">
                         {new Date(s.lastSeenAt).toLocaleString()}
                       </td>
                       <td className="px-5 py-3 text-right">

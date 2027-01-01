@@ -10,8 +10,9 @@
  *   checks `GET /api/customer/status`. Non-staff accounts whose `approvalStatus !== 'approved'`
  *   are strictly held on the Registration Status Gate screen with next-step instructions
  *   (and an inline response form when status is `needs_info`), matching server-side HTTP 403
- *   enforcement in `src/routes/phase10.ts`.
+ *   enforcement in `src/routes/customer-portal.ts`.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -39,6 +40,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { Link, navigate, useLocation } from '@/src/lib/router.tsx';
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { BUSINESS } from '@/src/config/business.ts';
 import { useAuth } from '@/src/contexts/AuthContext.tsx';
 import { useSyncStatus } from '@/src/hooks/useSyncStatus.ts';
@@ -56,7 +59,7 @@ import type {
   CustomerProfileInfo,
   CustomerServiceRequestRow,
 } from '@/src/types/domain.ts';
-import { Button } from '@/src/components/ui/button.tsx';
+import { Button, buttonVariants } from '@/src/components/ui/button.tsx';
 import { Input, Label, Select, Textarea } from '@/src/components/ui/fields.tsx';
 import {
   CustomerAnimalsView,
@@ -74,7 +77,28 @@ import { NotificationCenter } from '@/src/components/notifications/NotificationC
 import { SessionLockOverlay } from '@/src/components/shared/SessionLockOverlay.tsx';
 import { CustomerFeedbackView } from './CustomerFeedbackView.tsx';
 
-type CustomerTab = 'dashboard' | 'animals' | 'appointments' | 'shop' | 'finance' | 'feedback' | 'notifications';
+const TABS = [
+  { id: 'dashboard', label: 'Home', icon: Home },
+  { id: 'animals', label: 'Animals', icon: PawPrint },
+  { id: 'appointments', label: 'Visits', icon: Calendar },
+  { id: 'finance', label: 'Bills', icon: Wallet },
+  { id: 'shop', label: 'Shop', icon: ShoppingBag },
+  { id: 'feedback', label: 'Feedback', icon: Star },
+  { id: 'notifications', label: 'Alerts', icon: Bell },
+] as const;
+type CustomerTab = (typeof TABS)[number]['id'];
+
+const tabPath = (tab: CustomerTab) => (tab === 'dashboard' ? '/customer' : `/customer/${tab}`);
+const setTab = (tab: CustomerTab) => navigate(tabPath(tab));
+
+const WELCOME_KEY = 'hv-client-welcome-seen';
+function welcomeSeen() {
+  try {
+    return localStorage.getItem(WELCOME_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
 
 const EMPTY_PROFILE: CustomerProfileInfo = {
   id: 0,
@@ -119,7 +143,6 @@ export function CustomerPortalShell({
   } = useAuth();
   const {
     isOnline,
-    isSyncing,
     pendingCount,
     failedCount,
     conflictCount,
@@ -127,7 +150,9 @@ export function CustomerPortalShell({
     syncNow,
   } = useSyncStatus();
 
-  const [tab, setTab] = useState<CustomerTab>('dashboard');
+  const { pathname } = useLocation();
+  const tab: CustomerTab = TABS.find((item) => item.id === pathname.split('/')[2])?.id ?? 'dashboard';
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeSeen());
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>(initialAuthMode);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -170,7 +195,6 @@ export function CustomerPortalShell({
   const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0);
 
   // UI modals & cross-tab selection
-  const [showNotifs, setShowNotifs] = useState(false);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [preselectedAnimal, setPreselectedAnimal] = useState<CustomerAnimalRecord | null>(null);
   const [editName, setEditName] = useState('');
@@ -181,6 +205,11 @@ export function CustomerPortalShell({
   const [editAltPhone, setEditAltPhone] = useState('');
   const [editPrefMethod, setEditPrefMethod] = useState<'phone' | 'whatsapp' | 'sms' | 'email'>('phone');
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
+  const tabLabel = TABS.find((item) => item.id === tab)?.label;
+  useEffect(() => {
+    document.title = `${firebaseUser ? tabLabel : 'Client sign in'} | ${BUSINESS.name}`;
+  }, [firebaseUser, tabLabel]);
 
   useEffect(() => {
     setAuthMode(initialAuthMode);
@@ -499,7 +528,7 @@ export function CustomerPortalShell({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Unable to update profile.');
-      setProfileNotice('Profile saved.');
+      setProfileNotice('Your details are saved.');
       setShowProfileEdit(false);
       await loadAll();
     } catch (err) {
@@ -511,7 +540,7 @@ export function CustomerPortalShell({
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
         <p className="text-sm text-ink-600">
-          {completingReg ? 'Completing your customer registration…' : 'Loading your client portal…'}
+          {completingReg ? 'Creating your account…' : 'Opening your account…'}
         </p>
       </div>
     );
@@ -525,7 +554,7 @@ export function CustomerPortalShell({
           <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
             <button type="button" onClick={onBackToPublic} className="inline-flex items-center gap-2 text-sm font-medium text-forest-800 hover:underline underline-offset-4">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to Website
+              Back to website
             </button>
             <span className="font-display text-sm font-bold text-ink-900">{BUSINESS.name}</span>
           </div>
@@ -538,14 +567,14 @@ export function CustomerPortalShell({
               <div>
                 <h1 className="font-display text-xl font-bold text-ink-900">
                   {authMode === 'register'
-                    ? 'Create Customer Account'
+                    ? 'Create an account'
                     : authMode === 'reset'
-                      ? 'Reset Password'
-                      : 'Customer Login'}
+                      ? 'Reset your password'
+                      : 'Client sign in'}
                 </h1>
                 <p className="text-xs text-ink-500">
                   {authMode === 'register'
-                    ? 'Register your account for veterinarian approval'
+                    ? 'The clinic approves each new account.'
                     : 'Access your animals, passports, visits & invoices'}
                 </p>
               </div>
@@ -581,7 +610,7 @@ export function CustomerPortalShell({
                 <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-3">
                   <div className="space-y-1">
                     <Label htmlFor="cu-email">
-                      {authMode === 'reset' ? 'Email Address' : 'Email Address or Phone Number'}
+                      {authMode === 'reset' ? 'Email' : 'Email or phone number'}
                     </Label>
                     <Input
                       id="cu-email"
@@ -609,8 +638,8 @@ export function CustomerPortalShell({
                     {authBusy
                       ? 'Please wait…'
                       : authMode === 'reset'
-                        ? 'Send Reset Link'
-                        : 'Sign In'}
+                        ? 'Send reset link'
+                        : 'Sign in'}
                   </Button>
                 </form>
 
@@ -633,7 +662,7 @@ export function CustomerPortalShell({
                         }}
                         className="font-semibold hover:underline underline-offset-4"
                       >
-                        New customer? Create account
+                        Create an account
                       </button>
                       <button
                         type="button"
@@ -686,9 +715,9 @@ export function CustomerPortalShell({
               <img src="/icon.svg" alt={BUSINESS.name} className="h-9 w-9 rounded-lg border border-sage-200 p-1 shrink-0" />
               <div className="min-w-0">
                 <p className="font-display text-sm font-bold text-forest-900 truncate">
-                  {BUSINESS.shortName} Registration Status
+                  {BUSINESS.name}
                 </p>
-                <p className="text-[11px] text-ink-500 truncate">
+                <p className="text-xs text-ink-500 truncate">
                   {statusProfile?.fullName ?? profile.fullName}
                 </p>
               </div>
@@ -703,7 +732,7 @@ export function CustomerPortalShell({
                 onClick={() => void loadAll()}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${statusLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                Refresh Status
+                Check again
               </Button>
               <button
                 type="button"
@@ -731,6 +760,11 @@ export function CustomerPortalShell({
               {dataErr}
             </div>
           )}
+          {profileNotice && (
+            <div role="status" className="rounded-md border border-sage-300 bg-sage-100 px-4 py-3 text-sm text-forest-900">
+              {profileNotice}
+            </div>
+          )}
           {infoMsg && (
             <div role="status" className="rounded-md border border-sage-300 bg-sage-100 px-4 py-3 text-xs text-forest-900">
               {infoMsg}
@@ -755,34 +789,34 @@ export function CustomerPortalShell({
                     <Clock className="h-7 w-7 text-gold-700 shrink-0" aria-hidden="true" />
                   )}
                   <div className="space-y-1 flex-1 min-w-0">
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-500">
-                      {status === 'pending_approval' && 'Status: Pending Approval'}
-                      {status === 'needs_info' && 'Status: Additional Information Needed'}
-                      {status === 'rejected' && 'Status: Application Not Approved'}
-                      {status === 'suspended' && 'Status: Account Suspended'}
+                    <p className="text-sm font-semibold text-gold-800">
+                      {status === 'pending_approval' && 'Waiting for approval'}
+                      {status === 'needs_info' && 'More information needed'}
+                      {status === 'rejected' && 'Not approved'}
+                      {status === 'suspended' && 'Suspended'}
                     </p>
                     <h1 className="font-display text-2xl font-bold text-ink-900">
-                      {status === 'pending_approval' && 'Your account is awaiting veterinarian review'}
+                      {status === 'pending_approval' && 'The clinic is checking your account'}
                       {status === 'needs_info' && 'Please provide a few more details'}
                       {status === 'rejected' && 'Your registration was not approved'}
-                      {status === 'suspended' && 'Your portal access is currently suspended'}
+                      {status === 'suspended' && 'Your account is suspended'}
                     </h1>
                     <p className="text-sm leading-relaxed text-ink-600">
                       {status === 'pending_approval' &&
-                        'Thank you for registering with Hope Veterinary Services. For patient privacy and record security, medical records, prescriptions, and billing features stay locked until our veterinarian reviews and approves your account.'}
+                        'We check each new account to keep animal records private. You can use your account as soon as it is approved. If you are in a hurry, call us.'}
                       {status === 'needs_info' &&
-                        'Before approving your account, our veterinarian asked for additional information. Review the note below and submit your response.'}
+                        'Read the message below and send your answer.'}
                       {status === 'rejected' &&
-                        'Please review the note from our veterinarian below. You may contact our clinic directly if you believe this was a mistake or need further assistance.'}
+                        'Read the reason below. Call us if you think this is a mistake.'}
                       {status === 'suspended' &&
-                        'Access to confidential animal records, appointments, and billing is temporarily suspended. Please contact our clinic for reactivation.'}
+                        'You cannot see your records or book visits for now. Call the clinic to sort this out.'}
                     </p>
                   </div>
                 </div>
 
                 {statusProfile?.decisionReason && (
                   <div className="rounded-lg border border-gold-300 bg-gold-50 p-4 text-xs text-ink-900">
-                    <p className="font-semibold text-gold-900">Message from the Veterinarian</p>
+                    <p className="font-semibold text-gold-900">Message from the clinic</p>
                     <p className="mt-1 whitespace-pre-wrap">{statusProfile.decisionReason}</p>
                   </div>
                 )}
@@ -826,30 +860,54 @@ export function CustomerPortalShell({
                   </form>
                 )}
 
+                {status === 'pending_approval' && !statusProfile?.phone && (
+                  <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-4 rounded-lg bg-sage-100 p-4 sm:p-5">
+                    <div>
+                      <h2 className="font-display text-lg font-semibold text-ink-900">Add your contact details</h2>
+                      <p className="mt-1 text-sm text-ink-700">The clinic needs these before it can approve your account.</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="pd-name">Full name</Label>
+                        <Input id="pd-name" autoComplete="name" required minLength={2} value={editName} onChange={(e) => setEditName(e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="pd-phone">Phone number</Label>
+                        <Input id="pd-phone" type="tel" autoComplete="tel" required minLength={7} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <Label htmlFor="pd-loc">Where you live or farm</Label>
+                        <Input id="pd-loc" required minLength={2} value={editLoc} onChange={(e) => setEditLoc(e.target.value)} placeholder="Area and a nearby landmark" />
+                      </div>
+                    </div>
+                    <Button type="submit" disabled={!isOnline}>Save my details</Button>
+                  </form>
+                )}
+
                 {/* Submitted Profile Summary */}
                 <div className="grid gap-3 rounded-lg border border-sage-100 bg-sage-50/40 p-4 text-xs sm:grid-cols-2">
                   <div>
-                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-[10px]">Name</p>
+                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-xs">Name</p>
                     <p className="mt-0.5 font-medium text-ink-900">{statusProfile?.fullName || profile.fullName}</p>
                   </div>
                   <div>
-                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-[10px]">Phone</p>
+                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-xs">Phone</p>
                     <p className="mt-0.5 font-mono text-ink-900">{statusProfile?.phone || 'Not provided'}</p>
                   </div>
                   <div>
-                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-[10px]">Email</p>
+                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-xs">Email</p>
                     <p className="mt-0.5 text-ink-900">{displayEmail(statusProfile?.email ?? profile.email)}</p>
                   </div>
                   <div>
-                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-[10px]">Location</p>
+                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-xs">Location</p>
                     <p className="mt-0.5 text-ink-900">{statusProfile?.location || 'Not provided'}</p>
                   </div>
                   <div>
-                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-[10px]">Preferred Contact</p>
+                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-xs">Preferred Contact</p>
                     <p className="mt-0.5 capitalize text-ink-900">{statusProfile?.preferredContactMethod || 'phone'}</p>
                   </div>
                   <div>
-                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-[10px]">Submitted</p>
+                    <p className="text-ink-400 font-semibold uppercase tracking-wide text-xs">Submitted</p>
                     <p className="mt-0.5 font-mono text-ink-700">{formatDateTime(statusProfile?.createdAt)}</p>
                   </div>
                 </div>
@@ -858,15 +916,14 @@ export function CustomerPortalShell({
                 <div className="flex items-start gap-2.5 rounded-lg border border-sage-200 bg-white px-4 py-3 text-xs text-ink-600">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest-800" aria-hidden="true" />
                   <span>
-                    Animal medical records, prescriptions, invoices, and payment history remain protected and
-                    will unlock automatically once your account status is <strong>Approved</strong>.
+                    Your animals’ records, visits and bills open here once you are approved.
                   </span>
                 </div>
 
                 {/* What to do next / direct clinic contacts */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-sage-100 pt-4 text-xs">
                   <div className="space-y-0.5">
-                    <p className="font-semibold text-ink-900">Need urgent help or want to confirm your registration?</p>
+                    <p className="font-semibold text-ink-900">Is an animal ill now? Call us. You do not need an account.</p>
                     <p className="text-ink-500">{BUSINESS.location}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -887,7 +944,7 @@ export function CustomerPortalShell({
                       WhatsApp
                     </a>
                     <Button type="button" variant="outline" size="sm" className="h-8" onClick={onBackToPublic}>
-                      Back to Website
+                      Back to website
                     </Button>
                   </div>
                 </div>
@@ -895,14 +952,14 @@ export function CustomerPortalShell({
 
               {statusHistory.length > 0 && (
                 <div className="rounded-xl border border-sage-200 bg-white p-5 space-y-3">
-                  <h2 className="font-display text-sm font-bold text-ink-900">Account Status Timeline</h2>
+                  <h2 className="font-display text-sm font-bold text-ink-900">History</h2>
                   <ol className="space-y-2.5 border-l-2 border-sage-200 pl-4">
                     {statusHistory.map((h) => (
                       <li key={h.id} className="relative text-xs">
                         <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-forest-700" />
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <span className="font-semibold text-ink-900 capitalize">{h.action.replace(/_/g, ' ')}</span>
-                          <span className="font-mono text-[11px] text-ink-400">{formatDateTime(h.createdAt)}</span>
+                          <span className="font-mono text-xs text-ink-400">{formatDateTime(h.createdAt)}</span>
                         </div>
                         {h.reason && <p className="mt-0.5 text-ink-600">{h.reason}</p>}
                       </li>
@@ -919,28 +976,21 @@ export function CustomerPortalShell({
 
   const cust = dashboard?.customer ?? statusProfile ?? EMPTY_PROFILE;
   const notifications = dashboard?.notifications ?? [];
+  const nextVisit = appointments
+    .filter((a) => ['pending', 'confirmed', 'rescheduled', 'approved'].includes(a.status) && a.appointmentDate >= clinicToday())
+    .sort((a, b) => `${a.appointmentDate}${a.appointmentTime}`.localeCompare(`${b.appointmentDate}${b.appointmentTime}`))[0];
   const totalPendingLocal = pendingAnimals.length + pendingAppointments.length + pendingRequests.length + pendingFeedbackCount;
 
-  const NAV_ITEMS: Array<{ id: CustomerTab; label: string; icon: typeof Home }> = [
-    { id: 'dashboard', label: 'Home', icon: Home },
-    { id: 'animals', label: 'Animals', icon: PawPrint },
-    { id: 'appointments', label: 'Visits', icon: Calendar },
-    { id: 'shop', label: 'Shop', icon: ShoppingBag },
-    { id: 'finance', label: 'Finance', icon: Wallet },
-    { id: 'feedback', label: 'Feedback', icon: Star },
-    { id: 'notifications', label: 'Alerts', icon: Bell },
-  ];
-
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink-900 pb-16 md:pb-0">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink-900 pb-20 lg:pb-0">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-sage-200 bg-white print:hidden">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <img src="/icon.svg" alt={BUSINESS.name} className="h-9 w-9 rounded-lg border border-sage-200 p-1 shrink-0" />
             <div className="min-w-0">
-              <p className="font-display text-sm font-bold text-forest-900 truncate">{BUSINESS.shortName} Client Portal</p>
-              <p className="text-[11px] text-ink-500 truncate inline-flex items-center gap-1">
+              <p className="font-display text-sm font-bold text-forest-900 truncate">{BUSINESS.shortName}</p>
+              <p className="text-xs text-ink-500 truncate inline-flex items-center gap-1">
                 {cust.fullName}
                 {cust.approvalStatus === 'approved' && !isStaff && (
                   <CheckCircle2 className="h-3 w-3 text-forest-700 shrink-0" aria-label="Approved account" />
@@ -949,28 +999,23 @@ export function CustomerPortalShell({
             </div>
           </div>
 
-          <nav className="hidden md:flex items-center gap-1" aria-label="Client portal navigation">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
-                    tab === item.id ? 'bg-forest-800 text-white' : 'text-ink-600 hover:bg-sage-100'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {item.label}
-                </button>
-              );
-            })}
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Client account">
+            {TABS.filter((item) => item.id !== 'notifications').map((item) => (
+              <Link
+                key={item.id}
+                to={tabPath(item.id)}
+                aria-current={tab === item.id ? 'page' : undefined}
+                className="inline-flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-sage-100 aria-[current=page]:bg-forest-800 aria-[current=page]:text-white"
+              >
+                <item.icon className="h-4 w-4" aria-hidden="true" />
+                {item.label}
+              </Link>
+            ))}
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className={`hidden sm:inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium ${
+              className={`hidden sm:inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${
                 syncStateLabel === 'offline'
                   ? 'border-gold-300 bg-gold-50 text-gold-800'
                   : syncStateLabel === 'failed'
@@ -999,78 +1044,18 @@ export function CustomerPortalShell({
                         ? 'Synced'
                         : 'Online'}
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 px-2.5 text-xs"
-              disabled={!isOnline || isSyncing}
-              onClick={() => void syncNow().then(() => loadAll())}
+            <Link
+              to={tabPath('notifications')}
+              aria-label={notifications.length ? `Alerts, ${notifications.length}` : 'Alerts'}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-md text-ink-700 hover:bg-sage-100"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing || loadingData ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{pendingCount > 0 ? `Sync (${pendingCount})` : 'Sync'}</span>
-            </Button>
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Notifications"
-                onClick={() => setShowNotifs((v) => !v)}
-                className="relative rounded-md p-2 text-ink-600 hover:bg-sage-100"
-              >
-                <Bell className="h-4 w-4" />
-                {notifications.length > 0 && (
-                  <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-gold-600 px-1 font-mono text-[10px] font-bold text-white">
-                    {notifications.length > 9 ? '9+' : notifications.length}
-                  </span>
-                )}
-              </button>
-              {showNotifs && (
-                <div className="absolute right-0 top-11 z-40 w-80 max-w-[90vw] rounded-xl border border-sage-200 bg-white shadow-lg">
-                  <div className="flex items-center justify-between border-b border-sage-100 px-4 py-2.5">
-                    <span className="text-xs font-semibold text-ink-900">Reminders & Updates</span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowNotifs(false);
-                          setTab('notifications');
-                        }}
-                        className="text-xs font-medium text-forest-800 hover:underline"
-                      >
-                        Open Centre
-                      </button>
-                      <button type="button" onClick={() => setShowNotifs(false)} className="text-xs text-ink-500">Close</button>
-                    </div>
-                  </div>
-                  {notifications.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-xs text-ink-500">All caught up — no pending reminders.</p>
-                  ) : (
-                    <ul className="max-h-72 overflow-y-auto divide-y divide-sage-100">
-                      {notifications.map((n) => (
-                        <li key={n.id} className="px-4 py-3 text-xs">
-                          <p className={`font-semibold ${n.severity === 'urgent' ? 'text-red-700' : n.severity === 'warning' ? 'text-gold-700' : 'text-forest-900'}`}>
-                            {n.title}
-                          </p>
-                          <p className="mt-0.5 text-ink-600">{n.description}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="border-t border-sage-100 px-4 py-2 text-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowNotifs(false);
-                        setTab('notifications');
-                      }}
-                      className="text-[11px] font-semibold text-forest-800 hover:underline"
-                    >
-                      Manage all alerts & preferences
-                    </button>
-                  </div>
-                </div>
+              <Bell className="h-5 w-5" aria-hidden="true" />
+              {notifications.length > 0 && (
+                <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-gold-700 px-1 text-center text-[11px] font-semibold leading-[18px] text-white">
+                  {notifications.length > 9 ? '9+' : notifications.length}
+                </span>
               )}
-            </div>
+            </Link>
             <button
               type="button"
               onClick={() => void signOutUser()}
@@ -1087,9 +1072,9 @@ export function CustomerPortalShell({
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 space-y-6">
         {isStaff && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sage-300 bg-sage-100 px-4 py-2.5 text-xs text-forest-900 print:hidden">
-            <span>Viewing the isolated Client Portal for your own account.</span>
+            <span>You are looking at your own client account.</span>
             <button type="button" onClick={onGoToStaffPortal} className="font-semibold underline underline-offset-4">
-              Go to Staff Management Portal
+              Go to the staff portal
             </button>
           </div>
         )}
@@ -1099,74 +1084,104 @@ export function CustomerPortalShell({
             <span className="inline-flex items-center gap-2">
               <WifiOff className="h-4 w-4 text-gold-700 shrink-0" />
               {!isOnline
-                ? `Offline mode: showing your last synced records${dashboard?.syncedAt ? ` (${new Date(dashboard.syncedAt).toLocaleString()})` : ''}. Local requests are NOT confirmed until synced.`
-                : `${totalPendingLocal} local request(s) pending sync — NOT confirmed by the clinic yet.`}
+                ? `You are offline. These records were saved earlier${dashboard?.syncedAt ? ` (${new Date(dashboard.syncedAt).toLocaleString()})` : ''}. The clinic has not received anything you add until you reconnect.`
+                : `The clinic has not received ${totalPendingLocal} of your requests yet.`}
             </span>
             {isOnline && totalPendingLocal > 0 && (
-              <Button type="button" size="sm" className="h-7 text-[11px]" onClick={() => void syncNow().then(() => loadAll())}>
-                Sync Now
+              <Button type="button" size="sm" className="h-7 text-xs" onClick={() => void syncNow().then(() => loadAll())}>
+                Send now
               </Button>
             )}
           </div>
         )}
 
+        {loadingData && !dashboard && (
+          <p role="status" className="text-base text-ink-600">Loading your records…</p>
+        )}
         {dataErr && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 print:hidden">{dataErr}</div>}
         {profileNotice && <div className="rounded-md border border-sage-300 bg-sage-100 px-4 py-3 text-xs text-forest-900 print:hidden">{profileNotice}</div>}
 
-        {/* DASHBOARD TAB */}
         {tab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-sage-200 bg-white p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="font-display text-2xl font-bold text-ink-900">
-                  Welcome, {cust.fullName}
+                <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
+                  Hello, {cust.fullName.split(' ')[0]}
                 </h1>
-                <p className="mt-1 text-xs text-ink-600">
-                  {cust.phone || 'No phone saved'} · {displayEmail(cust.email ?? profile.email)} · {cust.location || 'Update your location'}
-                </p>
+                {nextVisit ? (
+                  <p className="mt-1 text-base text-ink-700">
+                    Next visit: {nextVisit.appointmentDate} at {nextVisit.appointmentTime}, {nextVisit.animalName}
+                    {nextVisit.status === 'pending' && ' (waiting for the clinic to confirm)'}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-base text-ink-700">You have no visits booked.</p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowProfileEdit(true)} disabled={!isOnline}>
-                  <UserCircle className="h-3.5 w-3.5" />
-                  Edit Profile
+                <Button type="button" onClick={() => { setPreselectedAnimal(null); setTab('appointments'); }}>
+                  <Calendar className="h-4 w-4" aria-hidden="true" />
+                  Book a visit
                 </Button>
-                <Button type="button" size="sm" onClick={() => { setPreselectedAnimal(null); setTab('appointments'); }}>
-                  <Calendar className="h-3.5 w-3.5" />
-                  Book Visit
+                <Button type="button" variant="outline" onClick={() => setShowProfileEdit(true)} disabled={!isOnline}>
+                  <UserCircle className="h-4 w-4" aria-hidden="true" />
+                  My details
                 </Button>
               </div>
             </div>
 
-            <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-              <button type="button" onClick={() => setTab('animals')} className="rounded-xl border border-sage-200 bg-white p-5 text-left hover:border-forest-700 transition-colors">
-                <p className="text-xs text-ink-500">Registered Animals</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-ink-900 tabular-nums">{dashboard?.summary.registeredAnimals ?? 0}</p>
-              </button>
-              <button type="button" onClick={() => setTab('appointments')} className="rounded-xl border border-sage-200 bg-white p-5 text-left hover:border-forest-700 transition-colors">
-                <p className="text-xs text-ink-500">Upcoming Visits</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-forest-800 tabular-nums">{dashboard?.summary.upcomingAppointments ?? 0}</p>
-              </button>
-              <button type="button" onClick={() => setTab('animals')} className="rounded-xl border border-sage-200 bg-white p-5 text-left hover:border-forest-700 transition-colors">
-                <p className="text-xs text-ink-500">Vaccinations Due</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-gold-700 tabular-nums">{dashboard?.summary.vaccinationsDue ?? 0}</p>
-              </button>
-              <button type="button" onClick={() => setTab('finance')} className="rounded-xl border border-sage-200 bg-white p-5 text-left hover:border-forest-700 transition-colors">
-                <p className="text-xs text-ink-500">Outstanding Balance</p>
-                <p className="mt-1 font-mono text-xl font-bold text-ink-900 tabular-nums">{formatUgx(dashboard?.summary.outstandingBalanceUgx ?? 0)}</p>
-              </button>
-            </div>
+            {showWelcome && (
+              <section aria-label="Getting started" className="rounded-lg bg-sage-100 p-5">
+                <h2 className="font-display text-base font-semibold text-ink-900">Getting started</h2>
+                <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-ink-800">
+                  <li>Add your animals under Animals.</li>
+                  <li>Book a visit. It is confirmed only when the clinic accepts it.</li>
+                  <li>After each visit, find treatments and due dates in the animal’s record.</li>
+                </ol>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => {
+                    setShowWelcome(false);
+                    try {
+                      localStorage.setItem(WELCOME_KEY, '1');
+                    } catch {
+                      // Private browsing: it will show again next time.
+                    }
+                  }}
+                >
+                  Got it
+                </Button>
+              </section>
+            )}
+
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-sage-200 bg-sage-200 lg:grid-cols-4">
+              {(
+                [
+                  ['animals', 'Animals', dashboard?.summary.registeredAnimals ?? 0],
+                  ['appointments', 'Upcoming visits', dashboard?.summary.upcomingAppointments ?? 0],
+                  ['animals', 'Vaccinations due', dashboard?.summary.vaccinationsDue ?? 0],
+                  ['finance', 'You owe', formatUgx(dashboard?.summary.outstandingBalanceUgx ?? 0)],
+                ] as const
+              ).map(([target, label, value]) => (
+                <Link key={label} to={tabPath(target)} className="bg-white p-4 transition-colors hover:bg-sage-50 sm:p-5">
+                  <dt className="text-sm text-ink-600">{label}</dt>
+                  <dd className="mt-1 font-display text-xl font-bold tabular-nums text-ink-900 sm:text-2xl">{value}</dd>
+                </Link>
+              ))}
+            </dl>
 
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="rounded-xl border border-sage-200 bg-white p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="font-display text-sm font-bold text-ink-900 inline-flex items-center gap-1.5">
                     <Syringe className="h-4 w-4 text-forest-800" />
-                    Vaccinations Due & Reminders
+                    Reminders
                   </h2>
                   <button type="button" onClick={() => setTab('animals')} className="text-xs font-medium text-forest-800 hover:underline">View animals</button>
                 </div>
                 {notifications.length === 0 ? (
-                  <p className="text-xs text-ink-500 py-4">No overdue reminders or alerts right now.</p>
+                  <p className="text-xs text-ink-500 py-4">Nothing is due.</p>
                 ) : (
                   <ul className="divide-y divide-sage-100 text-xs">
                     {notifications.slice(0, 5).map((n) => (
@@ -1181,11 +1196,11 @@ export function CustomerPortalShell({
 
               <section className="rounded-xl border border-sage-200 bg-white p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display text-sm font-bold text-ink-900">Recent Consultations</h2>
+                  <h2 className="font-display text-sm font-bold text-ink-900">Recent visits</h2>
                   <button type="button" onClick={() => setTab('animals')} className="text-xs font-medium text-forest-800 hover:underline">All records</button>
                 </div>
                 {(dashboard?.recentConsultations ?? []).length === 0 ? (
-                  <p className="text-xs text-ink-500 py-4">Signed veterinary consultations will appear here after your clinic visits.</p>
+                  <p className="text-xs text-ink-500 py-4">Your visit notes appear here after the vet signs them.</p>
                 ) : (
                   <ul className="divide-y divide-sage-100 text-xs">
                     {(dashboard?.recentConsultations ?? []).slice(0, 5).map((c) => (
@@ -1206,19 +1221,19 @@ export function CustomerPortalShell({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-sm font-bold text-ink-900 inline-flex items-center gap-1.5">
                   <Pill className="h-4 w-4 text-forest-800" aria-hidden="true" />
-                  Prescriptions &amp; Medication Instructions
+                  Medicines to give
                 </h2>
                 <button
                   type="button"
                   onClick={() => setTab('animals')}
                   className="text-xs font-medium text-forest-800 hover:underline whitespace-nowrap"
                 >
-                  Health passports
+                  Animal records
                 </button>
               </div>
               {(dashboard?.activePrescriptions ?? []).length === 0 ? (
                 <p className="text-xs text-ink-500 py-4">
-                  Active prescriptions and dosage instructions from our veterinarians will appear here once issued.
+                  No active prescriptions.
                 </p>
               ) : (
                 <ul className="grid gap-3 sm:grid-cols-2 text-xs">
@@ -1228,20 +1243,20 @@ export function CustomerPortalShell({
                         <span className="font-semibold text-ink-900 truncate">
                           {rx.medicationName}{rx.strength ? ` (${rx.strength})` : ''}
                         </span>
-                        <span className="rounded bg-sage-100 px-2 py-0.5 text-[10px] font-semibold capitalize text-forest-900 shrink-0">
+                        <span className="rounded bg-sage-100 px-2 py-0.5 text-xs font-semibold capitalize text-forest-900 shrink-0">
                           {rx.status}
                         </span>
                       </div>
-                      <p className="text-[11px] text-forest-900 font-medium">
+                      <p className="text-xs text-forest-900 font-medium">
                         {rx.animalName || 'Patient'} · {rx.dosage}{rx.route ? ` (${rx.route})` : ''} · {rx.frequency} for {rx.duration}
                       </p>
                       {rx.withdrawalPeriod && (
-                        <p className="text-[11px] font-medium text-gold-700">
+                        <p className="text-xs font-medium text-gold-700">
                           Withdrawal period: {rx.withdrawalPeriod}
                         </p>
                       )}
                       {rx.instructions && (
-                        <p className="text-[11px] text-ink-600">{rx.instructions}</p>
+                        <p className="text-xs text-ink-600">{rx.instructions}</p>
                       )}
                     </li>
                   ))}
@@ -1249,43 +1264,26 @@ export function CustomerPortalShell({
               )}
             </section>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sage-200 bg-forest-900 px-5 py-4 text-white text-xs">
-              <div className="space-y-0.5">
-                <p className="font-display text-sm font-bold">Customer Support &amp; Urgent Veterinary Care</p>
-                <p className="text-sage-200">
-                  {BUSINESS.location} · Open daily for clinic visits, enquiries &amp; farm dispatch
-                </p>
+            <div className="flex flex-col gap-4 rounded-xl bg-forest-900 p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-lg font-semibold">Need help now?</h2>
+                <p className="text-sm text-sage-100">Call the clinic. Use the request form if you cannot get through.</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <a
-                  href={BUSINESS.phones[0].href}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1.5 font-mono font-semibold text-forest-900"
-                >
-                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                <a href={BUSINESS.phones[0].href} className={buttonVariants({ className: 'bg-white tabular-nums text-forest-900 hover:bg-sage-100' })}>
+                  <Phone className="h-4 w-4" aria-hidden="true" />
                   {BUSINESS.phones[0].display}
                 </a>
-                <a
-                  href={BUSINESS.phones[0].whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-sage-400 px-3 py-1.5 font-semibold text-white hover:bg-forest-800"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  WhatsApp
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreselectedAnimal(null);
-                    setTab('appointments');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-sage-400 px-3 py-1.5 font-semibold text-white hover:bg-forest-800"
-                >
-                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  Request On-Call
-                </button>
+                <Link to="/on-call" className={buttonVariants({ className: 'border border-sage-300/50 bg-transparent hover:bg-forest-800' })}>
+                  Send a request
+                </Link>
               </div>
             </div>
+            <p className="text-sm text-ink-600">
+              <Link to={tabPath('feedback')} className="font-medium text-forest-800 underline decoration-forest-200 underline-offset-4 hover:decoration-forest-700">
+                Tell us how your last visit went
+              </Link>
+            </p>
           </div>
         )}
 
@@ -1352,31 +1350,29 @@ export function CustomerPortalShell({
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-sage-200 bg-white py-1.5 md:hidden print:hidden" aria-label="Mobile client navigation">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`flex flex-1 min-w-0 flex-col items-center gap-0.5 px-1 sm:px-2 py-1 text-[10px] font-semibold ${active ? 'text-forest-900' : 'text-ink-500'}`}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
+      <nav
+        aria-label="Client account"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-sage-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+      >
+        {TABS.slice(0, 5).map((item) => (
+          <Link
+            key={item.id}
+            to={tabPath(item.id)}
+            aria-current={tab === item.id ? 'page' : undefined}
+            className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-ink-600 aria-[current=page]:text-forest-800 aria-[current=page]:shadow-[inset_0_2px_0_var(--color-forest-800)]"
+          >
+            <item.icon className="h-5 w-5" aria-hidden="true" />
+            {item.label}
+          </Link>
+        ))}
       </nav>
 
       {/* Edit Profile Modal */}
       {showProfileEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void handleSaveProfile(e)} className="w-full max-w-md rounded-xl bg-white p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-ink-900">Edit Your Profile</h3>
+              <h3 className="font-display text-lg font-bold text-ink-900">My details</h3>
               <button type="button" onClick={() => setShowProfileEdit(false)} aria-label="Close"><X className="h-4 w-4 text-ink-500" /></button>
             </div>
             <div className="space-y-1">
@@ -1422,10 +1418,10 @@ export function CustomerPortalShell({
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setShowProfileEdit(false)}>Cancel</Button>
-              <Button type="submit">Save Profile</Button>
+              <Button type="submit">Save</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {isLocked && (

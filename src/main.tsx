@@ -1,10 +1,4 @@
-/**
- * @fileoverview React SPA entry point.
- *
- * Registers a global listener for Google Maps Platform auth/quota failures and
- * dispatches the `gmp-quota-exceeded` window event so `App.tsx` can display a
- * graceful fallback banner without interrupting the rest of the application.
- */
+/** @fileoverview Starts the web app and catches display errors that would leave a blank page. */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
@@ -50,38 +44,6 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundary
     return this.props.children;
   }
 }
-
-// Tier 1: Global Google Maps Platform Demo Key auth & quota error trap
-let gmpQuotaBannerFired = false;
-function notifyGmpQuotaExceeded() {
-  if (gmpQuotaBannerFired) return;
-  gmpQuotaBannerFired = true;
-  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-}
-
-const gmpWindow = window as unknown as { gm_authFailure?: () => void };
-const prevAuthFailure = gmpWindow.gm_authFailure;
-gmpWindow.gm_authFailure = () => {
-  notifyGmpQuotaExceeded();
-  if (typeof prevAuthFailure === 'function') prevAuthFailure();
-};
-
-const originalConsoleError = console.error.bind(console);
-console.error = (...args: unknown[]) => {
-  try {
-    const joined = args.map((a) => (typeof a === 'string' ? a : String(a))).join(' ');
-    if (
-      joined.includes('OverQuotaMapError') ||
-      joined.includes('QuotaExceededError') ||
-      joined.includes('RESOURCE_EXHAUSTED')
-    ) {
-      notifyGmpQuotaExceeded();
-    }
-  } catch {
-    // Do not interrupt error logging
-  }
-  originalConsoleError(...args);
-};
 
 createRoot(document.getElementById('root')!).render(
   <RootErrorBoundary>
