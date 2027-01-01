@@ -20,3 +20,6 @@ export function adminBootstrapEmails(): Set<string> {
       .filter(Boolean),
   );
 }
+
+/** Upper limit for lists people choose from (clients, animals, products), so nothing is missing. */
+export const MAX_PICKER_ROWS = 5000;

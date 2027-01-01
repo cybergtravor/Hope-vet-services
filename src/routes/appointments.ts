@@ -59,16 +59,13 @@ function normalizePhoneDigits(phone: string): string {
 }
 
 function getNotificationChannelStatus() {
-  const emailConfigured = Boolean(process.env['SMTP_HOST'] || process.env['RESEND_API_KEY']);
-  const smsConfigured = Boolean(process.env['SMS_API_KEY'] || process.env['AFRICAS_TALKING_API_KEY']);
+  const emailConfigured = Boolean(process.env['RESEND_API_KEY']);
+  const smsConfigured = Boolean(process.env['AFRICAS_TALKING_API_KEY']);
   return {
     emailConfigured,
     smsConfigured,
     whatsappReady: true,
-    note:
-      emailConfigured || smsConfigured
-        ? 'Automated notification channels are active where configured.'
-        : 'Automated email and SMS providers are not configured yet. Please keep your booking reference and use WhatsApp or phone to follow up directly.',
+    note: 'Keep your reference. If you have not heard from us by the next day, call or send a WhatsApp message.',
   };
 }
 

@@ -156,7 +156,7 @@ function AbaitaAreaMapInner({ isOnline }: { isOnline: boolean }) {
       <GoogleMap
         defaultCenter={center}
         defaultZoom={14}
-        mapId="DEMO_MAP_ID"
+        mapId={import.meta.env['VITE_GOOGLE_MAPS_MAP_ID'] || 'DEMO_MAP_ID'}
         gestureHandling="cooperative"
         streetViewControl={false}
         mapTypeControl={false}

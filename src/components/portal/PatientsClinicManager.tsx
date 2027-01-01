@@ -30,6 +30,9 @@ interface PatientsClinicManagerProps {
   onInitialAnimalConsumed?: () => void;
 }
 
+/** Rows shown at once. Search reaches every animal. */
+const LIST_LIMIT = 200;
+
 export function PatientsClinicManager({
   isOnline,
   canManage,
@@ -168,7 +171,7 @@ export function PatientsClinicManager({
       return;
     }
     try {
-      const qs = new URLSearchParams();
+      const qs = new URLSearchParams({ limit: String(LIST_LIMIT) });
       if (search.trim()) qs.set('q', search.trim());
       if (speciesFilter !== 'all') qs.set('species', speciesFilter);
       const [patRes, optRes] = await Promise.all([
@@ -694,7 +697,7 @@ export function PatientsClinicManager({
             ) : patients.length === 0 ? (
               <tr><td colSpan={6} className="px-5 py-10 text-center text-ink-500">No animals yet. Register the first one above.</td></tr>
             ) : (
-              patients.map((p) => (
+              patients.slice(0, LIST_LIMIT).map((p) => (
                 <tr key={p.id} className="hover:bg-sage-50/60">
                   <td className="px-5 py-3 font-semibold text-forest-900 tabular-nums">
                     {p.animalCode || `#${p.id}`}
@@ -739,6 +742,11 @@ export function PatientsClinicManager({
             )}
           </tbody>
         </table>
+        {patients.length >= LIST_LIMIT && (
+          <p className="border-t border-sage-200 px-5 py-3 text-xs text-ink-600">
+            Showing {LIST_LIMIT} animals. Search by name, number or owner to find others.
+          </p>
+        )}
       </section>
 
       {qrModalAnimal && (

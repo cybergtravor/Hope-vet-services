@@ -6,10 +6,10 @@
  * Security: All endpoints verify Firebase Auth via `requireAuth` and enforce granular
  * permissions from `rbac_roles` via `requirePermission(...)`.
  */
+import { MAX_PICKER_ROWS } from '../server/config.ts';
 import { periodTotals } from '../services/sales-ledger.ts';
 import { isLatestDeworming, isLatestVaccination } from '../services/preventive-care.ts';
 import { addDays, clinicToday, toClinicDate } from '../lib/clinic-date.ts';
-import crypto from 'crypto';
 import express from 'express';
 import { and, count, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -22,8 +22,6 @@ import {
   customers,
   dewormings,
   expenses,
-  farms,
-  farmVisits,
   followUpVisits,
   hospitalisations,
   invoices,
@@ -1673,7 +1671,7 @@ router.get('/portal/customers', requireAuth, requirePermission('customers.view')
     .from(customers)
     .where(ne(customers.approvalStatus, 'merged'))
     .orderBy(desc(customers.createdAt))
-    .limit(500);
+    .limit(MAX_PICKER_ROWS);
   res.json({ items: rows });
 });
 
@@ -1781,21 +1779,6 @@ router.patch('/portal/customers/:id', requireAuth, requirePermission('customers.
   }
 });
 
-router.get('/portal/patients', requireAuth, requirePermission('patients.view'), async (_req, res) => {
-  const rows = await db.select().from(animals).orderBy(desc(animals.createdAt)).limit(150);
-  res.json({ items: rows });
-});
-
-router.get('/portal/consultations', requireAuth, requirePermission('consultations.view'), async (_req, res) => {
-  const rows = await db.select().from(consultations).orderBy(desc(consultations.createdAt)).limit(100);
-  res.json({ items: rows });
-});
-
-router.get('/portal/prescriptions', requireAuth, requirePermission('prescriptions.view'), async (_req, res) => {
-  const rows = await db.select().from(prescriptions).orderBy(desc(prescriptions.createdAt)).limit(100);
-  res.json({ items: rows });
-});
-
 router.patch(
   '/portal/prescriptions/:id',
   requireAuth,
@@ -1832,194 +1815,5 @@ router.patch(
     res.json({ item: updated });
   },
 );
-
-router.get('/portal/vaccinations', requireAuth, requirePermission('vaccinations.view'), async (_req, res) => {
-  const rows = await db.select().from(vaccinations).orderBy(desc(vaccinations.dateAdministered)).limit(100);
-  res.json({ items: rows });
-});
-
-router.get('/portal/laboratory', requireAuth, requirePermission('laboratory.view'), async (_req, res) => {
-  const rows = await db.select().from(labOrders).orderBy(desc(labOrders.createdAt)).limit(100);
-  res.json({ items: rows });
-});
-
-router.post('/portal/laboratory', requireAuth, requirePermission('laboratory.manage'), async (req: AuthRequest, res) => {
-  const parsed = z
-    .object({
-      patientName: z.string().trim().min(2).max(120),
-      testType: z.string().trim().min(2).max(160),
-      sampleType: z.string().trim().min(2).max(80).default('Blood'),
-      orderedDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
-    })
-    .safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid laboratory order fields.' });
-    return;
-  }
-  const [created] = await db
-    .insert(labOrders)
-    .values({
-      patientName: parsed.data.patientName,
-      testType: parsed.data.testType,
-      sampleType: parsed.data.sampleType,
-      orderedDate: parsed.data.orderedDate,
-      orderedByUserId: req.appUser!.id,
-    })
-    .returning();
-  await logStaffActivity({
-    userId: req.appUser!.id,
-    actorName: req.appUser!.fullName || req.appUser!.email,
-    action: 'create_lab_order',
-    entityType: 'lab_orders',
-    entityId: created.id,
-    summary: `Ordered ${created.testType} for ${created.patientName}.`,
-  });
-  res.status(201).json({ item: created });
-});
-
-router.get('/portal/suppliers', requireAuth, requirePermission('suppliers.view'), async (_req, res) => {
-  const rows = await db.select().from(suppliers).orderBy(desc(suppliers.createdAt)).limit(100);
-  res.json({ items: rows });
-});
-
-router.post('/portal/suppliers', requireAuth, requirePermission('suppliers.manage'), async (req: AuthRequest, res) => {
-  const parsed = z
-    .object({
-      name: z.string().trim().min(2).max(140),
-      contactPerson: z.string().trim().max(120).optional().default(''),
-      phone: z.string().trim().min(7).max(30),
-      email: z.string().trim().email().optional().or(z.literal('')).nullable(),
-      location: z.string().trim().max(180).optional().default(''),
-      category: z.string().trim().max(100).optional().default('Veterinary supplies'),
-    })
-    .safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid supplier details.' });
-    return;
-  }
-  const [created] = await db
-    .insert(suppliers)
-    .values({
-      name: parsed.data.name,
-      contactPerson: parsed.data.contactPerson,
-      phone: parsed.data.phone,
-      email: parsed.data.email || null,
-      location: parsed.data.location,
-      category: parsed.data.category,
-    })
-    .returning();
-  await logStaffActivity({
-    userId: req.appUser!.id,
-    actorName: req.appUser!.fullName || req.appUser!.email,
-    action: 'create_supplier',
-    entityType: 'suppliers',
-    entityId: created.id,
-    summary: `Added supplier ${created.name}.`,
-  });
-  res.status(201).json({ item: created });
-});
-
-router.get('/portal/purchases', requireAuth, requirePermission('purchases.view'), async (_req, res) => {
-  const [pRows, sRows] = await Promise.all([
-    db.select().from(purchases).orderBy(desc(purchases.createdAt)).limit(100),
-    db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers),
-  ]);
-  const sMap = new Map(sRows.map((s) => [s.id, s.name]));
-  res.json({
-    items: pRows.map((p) => ({
-      ...p,
-      supplierName: p.supplierId ? (sMap.get(p.supplierId) ?? null) : null,
-    })),
-  });
-});
-
-router.get('/portal/farms', requireAuth, requirePermission('farms.view'), async (_req, res) => {
-  const [farmRows, visitRows] = await Promise.all([
-    db.select().from(farms).orderBy(desc(farms.createdAt)).limit(100),
-    db.select().from(farmVisits).orderBy(desc(farmVisits.visitDate)).limit(50),
-  ]);
-  res.json({ farms: farmRows, visits: visitRows });
-});
-
-router.get('/portal/finance', requireAuth, requirePermission('finance.view'), async (_req, res) => {
-  const [invRows, expRows, totals, owed] = await Promise.all([
-    db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100),
-    db.select().from(expenses).orderBy(desc(expenses.expenseDate)).limit(100),
-    periodTotals('0001-01-01', '9999-12-31'),
-    db.select({ total: sql<string>`coalesce(sum(${invoices.outstandingUgx}), 0)` }).from(invoices),
-  ]);
-  res.json({
-    summary: {
-      totalInvoicedUgx: totals.netSalesUgx + totals.taxUgx,
-      totalCollectedUgx: totals.collectedUgx,
-      outstandingUgx: Number(owed[0].total),
-      totalExpensesUgx: totals.expensesUgx,
-      netCashflowUgx: totals.collectedUgx - totals.expensesUgx,
-    },
-    invoices: invRows,
-    expenses: expRows,
-  });
-});
-
-router.get('/portal/expenses', requireAuth, requirePermission('expenses.view'), async (_req, res) => {
-  const rows = await db.select().from(expenses).orderBy(desc(expenses.expenseDate)).limit(120);
-  res.json({ items: rows });
-});
-
-router.post('/portal/expenses', requireAuth, requirePermission('expenses.manage'), async (req: AuthRequest, res) => {
-  const parsed = z
-    .object({
-      expenseDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
-      category: z.string().trim().min(2).max(80),
-      description: z.string().trim().min(2).max(300),
-      amountUgx: z.coerce.number().positive(),
-      paymentMethod: z.string().trim().min(2).max(40).default('cash'),
-    })
-    .safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid expense details.' });
-    return;
-  }
-  const isElectronic = ['mtn_momo', 'airtel_money', 'bank', 'card'].includes(parsed.data.paymentMethod);
-  const datePart = parsed.data.expenseDate.replace(/-/g, '').slice(2);
-  const refSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
-  const [created] = await db
-    .insert(expenses)
-    .values({
-      referenceNumber: `EXP-${datePart}-${refSuffix}`,
-      expenseDate: parsed.data.expenseDate,
-      category: parsed.data.category,
-      description: parsed.data.description,
-      amountUgx: String(parsed.data.amountUgx),
-      paymentMethod: parsed.data.paymentMethod,
-      verificationStatus: isElectronic ? 'unverified' : 'verified',
-      recordedByName: req.appUser!.fullName || req.appUser!.email,
-      recordedByUserId: req.appUser!.id,
-    })
-    .returning();
-  await logStaffActivity({
-    userId: req.appUser!.id,
-    actorName: req.appUser!.fullName || req.appUser!.email,
-    action: 'create_expense',
-    entityType: 'expenses',
-    entityId: created.id,
-    summary: `Recorded expense "${created.description}" (UGX ${Number(created.amountUgx).toLocaleString()}).`,
-  });
-  res.status(201).json({ item: created });
-});
-
-router.get('/portal/inventory', requireAuth, requirePermission('inventory.view'), async (_req, res) => {
-  const todayIso = clinicToday();
-  const plus30Iso = addDays(todayIso, 30);
-  const rows = await db.select().from(products).orderBy(products.name).limit(250);
-  res.json({
-    items: rows.map((p) => ({
-      ...p,
-      isLowStock: p.stockQty <= p.reorderLevel,
-      isExpired: Boolean(p.expiryDate) && p.expiryDate! < todayIso,
-      isExpiringSoon: Boolean(p.expiryDate) && p.expiryDate! >= todayIso && p.expiryDate! <= plus30Iso,
-    })),
-  });
-});
 
 export default router;

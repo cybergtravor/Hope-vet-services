@@ -1059,7 +1059,7 @@ router.patch('/customer/animals/:id', requireAuth, async (req: AuthRequest, res)
       const pick = (row: typeof before) => Object.fromEntries(changed.map((key) => [key, row[key]]));
       await recordClinicalAudit({
         executor: tx,
-        entityType: 'animals',
+        entityType: 'animal',
         entityId: id,
         animalId: id,
         action: 'updated_by_owner',

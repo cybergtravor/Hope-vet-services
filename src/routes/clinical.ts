@@ -10,7 +10,7 @@
  *   patient attachments, and follow-up visits.
  */
 import { isLatestDeworming, isLatestVaccination } from '../services/preventive-care.ts';
-import { UPLOADS_DIR } from '../server/config.ts';
+import { MAX_PICKER_ROWS, UPLOADS_DIR } from '../server/config.ts';
 import { addDays, clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -460,7 +460,7 @@ router.get('/clinic/options', requireAuth, async (req: AuthRequest, res) => {
             .from(customers)
             .where(ne(customers.approvalStatus, 'merged'))
             .orderBy(asc(customers.fullName))
-            .limit(1000)
+            .limit(MAX_PICKER_ROWS)
         : Promise.resolve([]),
       canViewFarms
         ? db
@@ -473,7 +473,7 @@ router.get('/clinic/options', requireAuth, async (req: AuthRequest, res) => {
             })
             .from(farms)
             .orderBy(asc(farms.farmName))
-            .limit(300)
+            .limit(MAX_PICKER_ROWS)
         : Promise.resolve([]),
       canViewProducts
         ? db
@@ -490,7 +490,7 @@ router.get('/clinic/options', requireAuth, async (req: AuthRequest, res) => {
             .from(products)
             .where(eq(products.isActive, true))
             .orderBy(asc(products.name))
-            .limit(300)
+            .limit(MAX_PICKER_ROWS)
         : Promise.resolve([]),
       db
         .select()
@@ -516,6 +516,8 @@ router.get('/clinic/patients', requireAuth, requirePermission('patients.view'), 
     const q = typeof req.query['q'] === 'string' ? req.query['q'].trim() : '';
     const species = typeof req.query['species'] === 'string' ? req.query['species'].trim() : '';
     const customerIdRaw = typeof req.query['customerId'] === 'string' ? Number(req.query['customerId']) : NaN;
+
+    const limit = Math.min(Math.max(Math.trunc(Number(req.query['limit'])) || MAX_PICKER_ROWS, 1), MAX_PICKER_ROWS);
 
     const conditions = [];
     if (species && species !== 'all') {
@@ -580,8 +582,8 @@ router.get('/clinic/patients', requireAuth, requirePermission('patients.view'), 
         ? await baseQuery
             .where(and(...conditions))
             .orderBy(desc(animals.createdAt))
-            .limit(200)
-        : await baseQuery.orderBy(desc(animals.createdAt)).limit(200);
+            .limit(limit)
+        : await baseQuery.orderBy(desc(animals.createdAt)).limit(limit);
 
     res.json({ patients: rows });
   } catch (err) {

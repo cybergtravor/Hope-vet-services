@@ -1,127 +1,73 @@
-# System Architecture — Hope Veterinary Services
+# System architecture
 
-## Stack Overview
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide icons, React Hook Form + Zod, Recharts, `qrcode`, `@vis.gl/react-google-maps`.
-- **Backend:** Express 4 (`server.ts`, executed via `tsx`) serving `/api/*`, `/uploads`, `/robots.txt`, and `/sitemap.xml`, and hosting Vite middleware in dev or static `dist/` in production.
-- **Database:** Cloud SQL for PostgreSQL (`public` schema) via `pg.Pool` (`src/db/index.ts`) and Drizzle ORM (`src/db/schema.ts`, 6 enums & 48 tables).
-- **Authentication:** Firebase Authentication (Google Sign-In popup & Email/Password on client via `src/lib/firebase.ts`; ID token verified server-side via `firebase-admin` in `src/lib/firebase-admin.ts`).
-- **File Storage:** Local server disk (`uploads/` directory mounted at `/uploads`).
-- **Offline-First & PWA:** `vite-plugin-pwa` (Workbox service worker, `registerType: 'prompt'`) + Dexie.js over IndexedDB (`hope_veterinary_offline_db` v7).
-
-> **Adaptation Note (Supabase → Cloud SQL PostgreSQL + Firebase Auth)**
-> Although earlier concept specs referenced Supabase, this runtime uses **Cloud SQL for PostgreSQL** paired with **Firebase Authentication** and an **Express API**. There are no Supabase SDKs, Edge Functions, Storage buckets, or RLS SQL policies in this codebase.
-
----
-
-## High-Level Architecture Diagram
-
-```mermaid
-flowchart TB
-  subgraph Client["Browser / Installed PWA (React 19 + Vite)"]
-    UI["Public Site | Staff Portal (/portal) | Customer Portal (/customer)"]
-    AuthCtx["AuthContext (Firebase SDK + Offline Fallback)"]
-    SyncHook["useSyncStatus & useOnlineStatus"]
-    SW["Workbox Service Worker (Precache + Runtime Cache)"]
-    IDB[("IndexedDB / Dexie\nhope_veterinary_offline_db v7\n(Mirrors, syncQueue, pendingFiles)")]
-  end
-
-  subgraph Backend["Node.js / Express Server (server.ts)"]
-    Middleware["requireAuth + Device/Session Tracker\nrequireRole / requirePermission"]
-    Routers["Route Modules\nphase4..phase11 + portfolio"]
-    SyncAPI["POST /api/sync/push\nGET /api/sync/pull\nPOST /api/sync/upload-file"]
-    Uploads[("Local Disk\nuploads/")]
-  end
-
-  subgraph Cloud["External Services"]
-    FBAuth["Firebase Authentication\n(Google & Email/Password)"]
-    PG[("PostgreSQL (Cloud SQL)\n48 Tables, 6 Enums")]
-    GMaps["Google Maps Platform"]
-  end
-
-  UI --> AuthCtx
-  UI --> SyncHook
-  UI --> SW
-  UI --> GMaps
-  AuthCtx --> FBAuth
-  AuthCtx -->|"Bearer ID Token + X-Device-Id"| Middleware
-  SyncHook <--> IDB
-  SyncHook -->|"Flush Queue / Pull Snapshot"| SyncAPI
-  UI -->|"REST /api/*"| Middleware
-  Middleware --> FBAuth
-  Middleware --> Routers
-  Middleware --> SyncAPI
-  Routers --> PG
-  SyncAPI --> PG
-  Routers --> Uploads
-  SyncAPI --> Uploads
+```text
+Phone or computer                        Server (one Node.js process)          PostgreSQL
+┌──────────────────────────────┐         ┌──────────────────────────────┐      ┌──────────┐
+│ React app                    │  HTTPS  │ Express                      │      │ 57 tables│
+│  public · client · staff     │ ──────► │  sign-in → role → validation │ ───► │          │
+│ IndexedDB: records + queue   │ ◄────── │  routes → services           │      └──────────┘
+│ Service worker: app files    │         │ uploads folder (private)     │
+└──────────────┬───────────────┘         └──────────────┬───────────────┘
+               └────── Firebase Authentication ─────────┘
 ```
 
----
+Supabase is not used. Access rules are enforced in the API, not with row-level security, and the
+browser never connects to the database.
 
-## Three-Environment Application Shell (`src/App.tsx`)
-1. **Public Website (`src/components/public/`):** Marketing, services, Mukisa Isa portfolio, public shop, blog, live appointment booking, urgent on-call dispatch, and contact form.
-2. **Staff & Operations Portal (`src/components/portal/PortalShell.tsx`):** Permission-gated navigation across dashboard, clinic records, pharmacy/batches, POS, suppliers, finance, cash registers, farms, CMS, staff/RBAC, device/session security, and Offline Sync Center.
-3. **Customer Portal (`src/components/customer/CustomerPortalShell.tsx`):** Self-service workspace strictly scoped by `customers.user_id = users.id` (`src/routes/phase10.ts`), never matched by unverified email/phone.
+## Browser
 
----
+- `src/App.tsx` chooses the page from the address. Each page and staff screen is a separate download,
+  fetched when first opened.
+- Staff screens are defined once in `src/config/portal-modules.ts`: group, label, permission and help
+  text. Their addresses are `/portal/<screen>`, with `tab`, `animal` and `q` as options.
+- Pop-up windows use `Overlay` in `src/components/ui/`, which handles keyboard focus and Escape.
+- Motion is plain CSS and switches off when the device asks for reduced motion.
 
-## Authentication, Sessions & RBAC Flow
-1. User signs in via Firebase Auth (`signInWithGoogle`, `signInWithEmail`, or `registerWithEmail` in `src/lib/firebase.ts`).
-2. `authFetch()` attaches `Authorization: Bearer <ID Token>` and `X-Device-Id`.
-3. `requireAuth` (`src/middleware/auth.ts`):
-   - Verifies token signature via `adminAuth.verifyIdToken(token)`.
-   - Calls `getOrCreateUser()` (`src/db/users.ts`) to sync with PostgreSQL `users` (claiming `pending:<email>` pre-registered staff invites, or granting `admin` only to `ADMIN_BOOTSTRAP_EMAIL`).
-   - Rejects deactivated users (`is_active = false`) and blocked devices (`user_devices.is_blocked = true`).
-   - Rejects remotely revoked sessions (`code: 'SESSION_REVOKED'`), triggering local sensitive cache wipe while preserving unsynced offline queues.
-   - Resolves dynamic permissions from `rbac_roles` (`role_slug`) and attaches `req.appUser`.
-4. Offline fallback: `AuthContext` caches the last verified profile in `offlineDb.authorizedUsers` with an expiry window (`DEFAULT_SESSION_LIFETIME_HOURS = 12`). Inactivity triggers `SessionLockOverlay` (`DEFAULT_AUTO_LOCK_MINUTES = 15`) with optional PBKDF2-SHA256 Quick-Unlock PIN (`src/lib/offline-security.ts`).
+## Server
 
----
+A request passes through security headers, request limits, `requireAuth`, `requirePermission`, Zod
+validation and then the route. Unexpected errors are logged and answered with a plain message, never a
+stack trace.
 
-## Offline-First Synchronisation Lifecycle
+Rules needed in more than one place live in `src/services/`:
 
-```mermaid
-sequenceDiagram
-  participant User as Staff / Customer
-  participant App as React Form / POS
-  participant IDB as Dexie (IndexedDB)
-  participant Engine as sync-engine.ts
-  participant API as Express (/api/sync/*)
-  participant DB as PostgreSQL
+| File | Rule |
+| :--- | :--- |
+| `booking-slots.ts` | One booking per time, enforced with a database lock |
+| `sales-ledger.ts` | Batches by earliest expiry, stock movements, till entries, totals for every money report |
+| `preventive-care.ts` | Which vaccination and deworming records still call for a next dose |
+| `register-reports.ts` | Date-range lists of clinic work |
 
-  User->>App: Save record while offline
-  App->>IDB: queueOfflineMutation() (atomic tx)
-  Note over IDB: Writes mirror (pending),\nsyncQueue (UUID), syncHistory
-  Engine-->>Engine: Browser fires 'online' event
-  Engine->>IDB: Load ready items ordered by ENTITY_PRIORITY
-  Engine->>API: POST /api/sync/push (batches <= 50)
-  API->>DB: Check UNIQUE client_mutation_id & baseVersion
-  DB-->>API: applied / duplicate / conflict / error
-  API->>DB: Record outcome in sync_logs
-  API-->>Engine: Per-mutation results + serverId
-  Engine->>IDB: Update mirror (synced/conflict), queue & history
-  Engine->>API: POST /api/sync/upload-file (pendingFiles Blobs)
-```
+## Who can do what
 
-### Conflict Policies (`src/lib/sync-engine.ts`)
-- `clinical_no_overwrite`: Signed/completed consultations and stale `baseVersion` edits return `conflict` (HTTP 409) instead of silently overwriting clinical history.
-- `financial_immutable`: Invoices, POS sales, payments, expenses, and cash movements are idempotent via `clientMutationId` and reversal-only. Electronic payments default to `verification_status = 'unverified'`. Offline POS sales raise `reconciliation_flag` warnings when stock differs.
-- `inventory_ledger`: Stock mutations append immutable rows to `stock_transactions`.
-- `appointment_flag`: Double-booked time slots return HTTP 409 so users pick a different slot.
+A sign-in has one role. A role is a list of permissions, editable under **Staff and access**. Built-in
+roles are in `src/config/rbac.ts`. Administrators can do everything, and other staff cannot hand out
+more access than they hold.
 
----
+Hiding a screen is for convenience. The server checks the permission on every request.
 
-## PWA Caching Strategy (`vite.config.ts`)
-- **Precache:** All built JS, CSS, HTML, ICO, PNG, SVG, JPG, WOFF, WOFF2 assets (up to 5 MB per file).
-- **Runtime Cache (`CacheFirst`):** Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`, 1 year) and `/uploads/*` media (30 days, max 120 entries).
-- **Runtime Cache (`StaleWhileRevalidate`):** `/api/public/(catalog|blog|testimonials|settings|services)` (7 days, max 40 entries).
-- **SPA Fallback Denylist:** `/api/`, `/uploads/`, `/sitemap.xml`, `/robots.txt` bypass `navigateFallback: '/index.html'`.
-- **Update Strategy:** `registerType: 'prompt'` lets users apply updates via `PWAUpdatePrompt.tsx` without losing queued offline records.
+Client accounts: registered → waiting → approved, more information needed or rejected. Approved
+accounts can be suspended and restored. Each step records who, when and why. Until approval, the API
+returns no animal, visit or money data. After it, each query is limited to the client's own record.
 
----
+## Records that cannot be quietly changed
 
-## Security Boundaries
-- Database credentials (`SQL_USER`, `SQL_PASSWORD`, `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD`) remain strictly server-side.
-- `SQL_ADMIN_*` credentials are restricted to `src/db/drizzle.config.ts` schema pushes.
-- Uploaded files are restricted by MIME type and size limits, and URLs are sanitized by `sanitizeOptionalUrl()` / `safeImageUrl()` to block `javascript:`/`data:` injection.
-- Public photo uploads (`POST /api/public/uploads/request-photo`) apply an in-memory rate limit (10 requests per IP per 15 minutes).
+- Signed consultations are amended, not edited. Changes to animals and clinical records are logged
+  with the old and new values.
+- Invoices, payments and expenses are corrected by reversal. Stock changes only through movements.
+- Prescription-only medicine needs an active prescription or someone with veterinary authority.
+- Mobile money, card and bank payments are marked *to check* until someone confirms them, and count as
+  income only then. The app does not contact the payment networks.
+
+## Security
+
+- Sign-in tokens are verified on the server. Staff need a confirmed email address.
+- An administrator can end a device's session or block the device.
+- Clinical files and clients' photos need a signed, short-lived cookie and the right to see that
+  record. Only images published on the website are public.
+- Uploads are limited by size and checked by content, not by name.
+- Content Security Policy, HSTS, frame and referrer protections are sent in production.
+- Sign-in state, bookings and uploads have request limits.
+- Secrets stay in server variables.
+
+Known limits are listed in [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md).

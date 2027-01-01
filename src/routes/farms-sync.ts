@@ -9,13 +9,13 @@
  * - Queued file uploads allow only JPEG/PNG/WebP/PDF up to 2 MB (`MAX_UPLOAD_BYTES`).
  */
 import { recordStockMovement, stockAdjustSchema } from './pharmacy-pos.ts';
-import { UPLOADS_DIR } from '../server/config.ts';
+import { MAX_PICKER_ROWS, UPLOADS_DIR } from '../server/config.ts';
 import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { Router } from 'express';
-import { desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
@@ -436,12 +436,12 @@ router.get('/sync/pull', requireAuth, async (req: AuthRequest, res) => {
         .from(customers)
         .where(ne(customers.approvalStatus, 'merged'))
         .orderBy(desc(customers.updatedAt))
-        .limit(200);
-      scopeNotes.push('customers (minimal contact fields, max 200)');
+        .limit(MAX_PICKER_ROWS);
+      scopeNotes.push('customers (minimal contact fields, newest 5000)');
     }
 
     if (hasPerm(user, ['farms.view', 'patients.view'])) {
-      payload['farms'] = await db.select().from(farms).orderBy(desc(farms.updatedAt)).limit(120);
+      payload['farms'] = await db.select().from(farms).orderBy(desc(farms.updatedAt)).limit(MAX_PICKER_ROWS);
       payload['farmVisits'] = await db.select().from(farmVisits).orderBy(desc(farmVisits.updatedAt)).limit(120);
       payload['herdEvents'] = await db.select().from(herdEvents).orderBy(desc(herdEvents.eventDate)).limit(150);
       scopeNotes.push('farms, farm_visits & herd_events (max 150)');
@@ -476,8 +476,8 @@ router.get('/sync/pull', requireAuth, async (req: AuthRequest, res) => {
         })
         .from(animals)
         .orderBy(desc(animals.updatedAt))
-        .limit(200);
-      scopeNotes.push('animals (active summary, max 200)');
+        .limit(MAX_PICKER_ROWS);
+      scopeNotes.push('animals (active summary, newest 5000)');
     }
 
     if (hasPerm(user, 'appointments.view')) {
@@ -537,13 +537,13 @@ router.get('/sync/pull', requireAuth, async (req: AuthRequest, res) => {
         .from(products)
         .where(eq(products.isActive, true))
         .orderBy(products.name)
-        .limit(300);
+        .limit(MAX_PICKER_ROWS);
       payload['productBatches'] = await db
         .select()
         .from(productBatches)
-        .where(eq(productBatches.isActive, true))
+        .where(and(eq(productBatches.isActive, true), gt(productBatches.quantityRemaining, 0)))
         .orderBy(productBatches.expiryDate)
-        .limit(300);
+        .limit(MAX_PICKER_ROWS);
       payload['stockTransactions'] = await db
         .select()
         .from(stockTransactions)
@@ -693,7 +693,7 @@ router.post('/sync/upload-file', requireAuth, async (req: AuthRequest, res) => {
 router.get('/farms', requireAuth, requirePermission(['farms.view', 'patients.view']), async (_req, res) => {
   try {
     const [farmRows, customerRows] = await Promise.all([
-      db.select().from(farms).orderBy(desc(farms.updatedAt)).limit(200),
+      db.select().from(farms).orderBy(desc(farms.updatedAt)).limit(MAX_PICKER_ROWS),
       db.select({ id: customers.id, fullName: customers.fullName, phone: customers.phone }).from(customers),
     ]);
     const custMap = new Map(customerRows.map((c) => [c.id, c]));

@@ -21,7 +21,7 @@ import {
 import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import express, { type Response } from 'express';
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { safeCreateNotification } from '../lib/notifications.ts';
@@ -613,8 +613,14 @@ router.get('/finance/invoices', requireAuth, requirePermission(['finance.view', 
       })
       .from(invoices)
       .leftJoin(customers, eq(invoices.customerId, customers.id))
-      .orderBy(desc(invoices.createdAt))
-      .limit(200);
+      // Every unpaid invoice, however old, and the latest others.
+      .where(
+        or(
+          gt(invoices.outstandingUgx, '0'),
+          sql`${invoices.id} in (select id from invoices order by created_at desc limit 300)`,
+        ),
+      )
+      .orderBy(desc(invoices.createdAt));
 
     const invIds = invRows.map((i) => i.id);
     const items = invIds.length > 0 ? await db.select().from(invoiceItems).where(inArray(invoiceItems.invoiceId, invIds)) : [];

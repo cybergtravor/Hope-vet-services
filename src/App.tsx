@@ -90,7 +90,8 @@ function decodeSegment(value: string): string {
 
 function PageLoading() {
   return (
-    <div className="flex min-h-[60vh] items-center justify-center" role="status">
+    // As tall as the window, so the footer does not jump when the page arrives.
+    <div className="flex min-h-screen items-center justify-center" role="status">
       <span className="h-8 w-8 animate-spin rounded-full border-2 border-sage-300 border-t-forest-800" />
       <span className="sr-only">Loading</span>
     </div>

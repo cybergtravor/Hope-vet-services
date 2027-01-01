@@ -1,4 +1,5 @@
 /** Builds the Express application: middleware, API routers and SEO endpoints. No listening here. */
+import compression from 'compression';
 import express from 'express';
 import { eq, sql } from 'drizzle-orm';
 import { DEFAULT_SERVICE_PAGES } from '../config/services-catalog.ts';
@@ -39,6 +40,7 @@ export function createApp(): express.Express {
   app.set('trust proxy', Number(process.env['TRUST_PROXY_HOPS'] ?? 1));
 
   app.use(securityHeaders);
+  app.use(compression());
   app.use(express.json({ limit: '5mb' }));
   app.use((req, _res, next) => {
     req.body ??= {};

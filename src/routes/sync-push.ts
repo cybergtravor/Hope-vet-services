@@ -376,7 +376,21 @@ router.post('/sync/push', requireAuth, async (req: AuthRequest, res) => {
         if (parsedUpd.data.location !== undefined) updateFields['location'] = parsedUpd.data.location;
         if (parsedUpd.data.customerType !== undefined) updateFields['customerType'] = parsedUpd.data.customerType;
         if (parsedUpd.data.notes !== undefined) updateFields['notes'] = parsedUpd.data.notes;
-        await db.update(customers).set(updateFields).where(eq(customers.id, current.id));
+        const [saved] = await db
+          .update(customers)
+          .set(updateFields)
+          .where(and(eq(customers.id, current.id), eq(customers.version, current.version)))
+          .returning({ id: customers.id });
+        if (!saved) {
+          // Another device saved between the check above and this update.
+          results.push({
+            clientMutationId: mutation.clientMutationId,
+            status: 'conflict',
+            serverId: current.id,
+            message: `Customer "${current.fullName}" was updated by another device. Review before overwriting.`,
+          });
+          continue;
+        }
         await db.insert(syncLogs).values({
           clientMutationId: mutation.clientMutationId,
           deviceId,
