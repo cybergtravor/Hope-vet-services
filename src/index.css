@@ -1,0 +1,76 @@
+/*
+ * Hope Veterinary Services — Global stylesheet & Tailwind CSS v4 theme tokens.
+ * Customise brand palette (`forest`, `sage`, `gold`, `ink`, `canvas`) and typography
+ * (`Plus Jakarta Sans`, `DM Sans`, `IBM Plex Mono`) inside the `@theme` block below.
+ */
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-forest-950: #0F261C;
+  --color-forest-900: #143326;
+  --color-forest-800: #1B4332;
+  --color-forest-700: #245742;
+  --color-forest-600: #2E6F54;
+
+  --color-sage-50: #F6F9F6;
+  --color-sage-100: #EFF4F0;
+  --color-sage-200: #DCE5DD;
+  --color-sage-300: #C2D1C4;
+  --color-sage-400: #95AD99;
+
+  --color-gold-600: #9C722C;
+  --color-gold-500: #B88A3B;
+  --color-gold-100: #F7EFE0;
+
+  --color-ink-900: #1C2420;
+  --color-ink-700: #38443E;
+  --color-ink-600: #4A5750;
+  --color-ink-500: #64726A;
+  --color-ink-400: #87948C;
+
+  --color-canvas: #FAFBF9;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink-900);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-forest-700);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

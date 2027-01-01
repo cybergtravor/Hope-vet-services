@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Hope Veterinary Services emblem">
+  <rect width="512" height="512" rx="96" fill="#1B4332"/>
+  <rect x="64" y="64" width="384" height="384" rx="64" fill="none" stroke="#B88A3B" stroke-width="6" stroke-opacity="0.55"/>
+  <path d="M224 128h64v96h96v64h-96v96h-64v-96h-96v-64h96z" fill="#FAFBF9"/>
+</svg>

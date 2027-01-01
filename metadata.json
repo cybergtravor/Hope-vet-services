@@ -1,0 +1,6 @@
+{
+  "name": "Hope Veterinary Services",
+  "description": "Veterinary clinic, pharmacy, livestock healthcare, and offline-first practice management platform for Hope Veterinary Services in Abaita Ababiri, Entebbe, Uganda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
