@@ -14,7 +14,8 @@
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
     "db:generate": "drizzle-kit generate --config=src/db/drizzle.config.ts",
     "db:migrate": "tsx src/db/migrate.ts",
-    "db:migrate:prod": "node build/src/db/migrate.mjs"
+    "db:migrate:prod": "node build/src/db/migrate.mjs",
+    "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.1.0",

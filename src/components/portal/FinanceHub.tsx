@@ -519,28 +519,28 @@ export function FinanceHub({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
         <div className="rounded-lg border border-sage-200 bg-white p-5">
           <p className="text-xs text-ink-500">Active Invoiced</p>
-          <p className="mt-1.5 font-mono text-xl font-semibold text-ink-900 tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-ink-900 tabular-nums">
             {formatUgx(kpis.totalInvoiced)}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-5">
           <p className="text-xs text-ink-500">Outstanding Receivables</p>
-          <p className="mt-1.5 font-mono text-xl font-semibold text-gold-700 tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-gold-700 tabular-nums">
             {formatUgx(kpis.outstanding)}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-5">
           <p className="text-xs text-ink-500">Verified Collections</p>
-          <p className="mt-1.5 font-mono text-xl font-semibold text-forest-800 tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-forest-800 tabular-nums">
             {formatUgx(kpis.verifiedCollected)}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-5">
           <p className="text-xs text-ink-500">Unverified Electronic</p>
-          <p className="mt-1.5 font-mono text-xl font-semibold text-ink-900 tabular-nums">
+          <p className="mt-1.5 text-xl font-semibold text-ink-900 tabular-nums">
             {formatUgx(kpis.unverifiedTotal)}
           </p>
-          <p className="mt-0.5 text-[11px] text-ink-500">
+          <p className="mt-0.5 text-xs text-ink-500">
             {kpis.unverifiedCount} pending review
           </p>
         </div>
@@ -811,19 +811,19 @@ export function FinanceHub({
                 <div className="rounded-md bg-sage-50 p-4 text-xs space-y-1.5">
                   <div className="flex justify-between text-ink-600">
                     <span>Subtotal</span>
-                    <span className="font-mono tabular-nums">{formatUgx(draftTotals.subtotal)}</span>
+                    <span className="tabular-nums">{formatUgx(draftTotals.subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-ink-600">
                     <span>Discount</span>
-                    <span className="font-mono tabular-nums">-{formatUgx(draftTotals.orderDisc)}</span>
+                    <span className="tabular-nums">-{formatUgx(draftTotals.orderDisc)}</span>
                   </div>
                   <div className="flex justify-between text-ink-600">
                     <span>Tax ({draftTotals.taxRate}%)</span>
-                    <span className="font-mono tabular-nums">{formatUgx(draftTotals.taxUgx)}</span>
+                    <span className="tabular-nums">{formatUgx(draftTotals.taxUgx)}</span>
                   </div>
                   <div className="flex justify-between border-t border-sage-200 pt-1.5 text-sm font-bold text-ink-900">
                     <span>Total Due</span>
-                    <span className="font-mono tabular-nums">{formatUgx(draftTotals.totalUgx)}</span>
+                    <span className="tabular-nums">{formatUgx(draftTotals.totalUgx)}</span>
                   </div>
                 </div>
               </div>
@@ -874,7 +874,7 @@ export function FinanceHub({
                       <tr key={inv.id} className={isRev ? 'bg-sage-50/60 text-ink-500' : 'hover:bg-sage-50/40'}>
                         <td className="px-4 py-3 font-mono font-medium text-ink-900">
                           {inv.invoiceNumber}
-                          <div className="font-sans text-[11px] font-normal text-ink-500">
+                          <div className="font-sans text-xs font-normal text-ink-500">
                             {PAYMENT_METHOD_LABELS[inv.paymentMethod] ?? inv.paymentMethod}
                             {inv.consultationId ? ` · Visit #${inv.consultationId}` : ''}
                             {inv.isOfflineSale ? ' · Offline' : ''}
@@ -882,30 +882,30 @@ export function FinanceHub({
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-medium text-ink-900">{inv.customerName || 'Walk-in client'}</div>
-                          {inv.customerPhone && <div className="text-[11px] text-ink-500">{inv.customerPhone}</div>}
+                          {inv.customerPhone && <div className="text-xs text-ink-500">{inv.customerPhone}</div>}
                         </td>
-                        <td className="px-4 py-3 font-mono tabular-nums text-ink-600">
+                        <td className="px-4 py-3 tabular-nums text-ink-600">
                           {inv.issueDate}
-                          {inv.dueDate && <div className="text-[11px] text-ink-400">Due {inv.dueDate}</div>}
+                          {inv.dueDate && <div className="text-xs text-ink-400">Due {inv.dueDate}</div>}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-medium tabular-nums text-ink-900">
+                        <td className="px-4 py-3 text-right font-medium tabular-nums text-ink-900">
                           {formatUgx(inv.totalUgx)}
                           {Number(inv.taxUgx) > 0 && (
-                            <div className="text-[10px] font-normal text-ink-500">
+                            <div className="text-xs font-normal text-ink-500">
                               Incl. {formatUgx(inv.taxUgx)} tax
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono tabular-nums text-forest-800">
+                        <td className="px-4 py-3 text-right tabular-nums text-forest-800">
                           {formatUgx(inv.amountPaidUgx)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono tabular-nums text-gold-700">
+                        <td className="px-4 py-3 text-right tabular-nums text-gold-700">
                           {formatUgx(inv.outstandingUgx)}
                         </td>
                         <td className="px-4 py-3 capitalize font-medium">
                           {inv.isReversed ? 'Reversed / Void' : inv.status}
                           {inv.reversalReason && (
-                            <div className="text-[10px] font-normal text-ink-500 max-w-[160px] truncate">
+                            <div className="text-xs font-normal text-ink-500 max-w-[160px] truncate">
                               {inv.reversalReason}
                             </div>
                           )}
@@ -916,7 +916,7 @@ export function FinanceHub({
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-7 px-2 text-[11px]"
+                              className="h-7 px-2 text-xs"
                               onClick={() => setPrintInvoice(inv)}
                             >
                               <Printer className="h-3 w-3" aria-hidden="true" />
@@ -927,7 +927,7 @@ export function FinanceHub({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50 hover:text-red-800"
+                                className="h-7 px-2 text-xs text-red-700 hover:bg-red-50 hover:text-red-800"
                                 onClick={() => {
                                   setReversalTarget({ kind: 'invoice', id: inv.id, label: inv.invoiceNumber });
                                   setReversalReason('');
@@ -1069,18 +1069,18 @@ export function FinanceHub({
                     <tr key={p.id} className={p.isReversal ? 'bg-sage-50/60 text-ink-500' : 'hover:bg-sage-50/40'}>
                       <td className="px-4 py-3 font-mono font-medium text-ink-900">
                         {p.paymentNumber}
-                        {p.isOffline && <div className="font-sans text-[10px] text-gold-700">Synced from offline</div>}
+                        {p.isOffline && <div className="font-sans text-xs text-gold-700">Synced from offline</div>}
                       </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-ink-600">{p.paymentDate}</td>
+                      <td className="px-4 py-3 tabular-nums text-ink-600">{p.paymentDate}</td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-ink-900">{p.invoiceNumber || 'Unallocated'}</div>
-                        <div className="text-[11px] text-ink-500">{p.customerName || 'Walk-in'}</div>
+                        <div className="text-xs text-ink-500">{p.customerName || 'Walk-in'}</div>
                       </td>
                       <td className="px-4 py-3">
                         <div>{PAYMENT_METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}</div>
-                        <div className="font-mono text-[11px] text-ink-500">{p.reference || 'No ref'}</div>
+                        <div className="font-mono text-xs text-ink-500">{p.reference || 'No ref'}</div>
                       </td>
-                      <td className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${p.isReversal ? 'text-red-700' : 'text-ink-900'}`}>
+                      <td className={`px-4 py-3 text-right font-semibold tabular-nums ${p.isReversal ? 'text-red-700' : 'text-ink-900'}`}>
                         {formatUgx(p.amountUgx)}
                       </td>
                       <td className="px-4 py-3">
@@ -1096,7 +1096,7 @@ export function FinanceHub({
                           {p.isReversal ? 'Reversal' : p.verificationStatus}
                         </span>
                         {p.verifiedByName && (
-                          <div className="text-[10px] text-ink-500">{p.verifiedByName}</div>
+                          <div className="text-xs text-ink-500">{p.verifiedByName}</div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -1105,7 +1105,7 @@ export function FinanceHub({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-xs"
                             onClick={() => setPrintPayment(p)}
                           >
                             <Printer className="h-3 w-3" aria-hidden="true" />
@@ -1119,7 +1119,7 @@ export function FinanceHub({
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-7 px-2 text-[11px] text-forest-800"
+                                    className="h-7 px-2 text-xs text-forest-800"
                                     onClick={() => void handleVerifyPayment(p.id, 'verified')}
                                   >
                                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -1129,7 +1129,7 @@ export function FinanceHub({
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="h-7 px-2 text-[11px] text-red-700"
+                                    className="h-7 px-2 text-xs text-red-700"
                                     onClick={() => void handleVerifyPayment(p.id, 'rejected')}
                                   >
                                     <XCircle className="h-3 w-3" aria-hidden="true" />
@@ -1141,7 +1141,7 @@ export function FinanceHub({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50"
+                                className="h-7 px-2 text-xs text-red-700 hover:bg-red-50"
                                 onClick={() => {
                                   setReversalTarget({ kind: 'payment', id: p.id, label: p.paymentNumber });
                                   setReversalReason('');
@@ -1245,7 +1245,7 @@ export function FinanceHub({
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                <p className="text-xs font-semibold uppercase tracking-wider text-ink-500">
                   {printInvoice.isReversed ? 'Credit Note / Void' : 'Official Invoice'}
                 </p>
                 <p className="font-mono text-lg font-bold text-ink-900">{printInvoice.invoiceNumber}</p>
@@ -1259,14 +1259,14 @@ export function FinanceHub({
             {/* Customer Block */}
             <div className="grid gap-4 py-5 sm:grid-cols-2 border-b border-sage-100 text-xs">
               <div>
-                <p className="font-semibold uppercase tracking-wider text-[10px] text-ink-400">Bill To</p>
+                <p className="font-semibold uppercase tracking-wider text-xs text-ink-400">Bill To</p>
                 <p className="mt-1 text-sm font-semibold text-ink-900">
                   {printInvoice.customerName || 'Walk-in Customer'}
                 </p>
                 {printInvoice.customerPhone && <p className="text-ink-600 font-mono">{printInvoice.customerPhone}</p>}
               </div>
               <div className="sm:text-right">
-                <p className="font-semibold uppercase tracking-wider text-[10px] text-ink-400">Payment Status</p>
+                <p className="font-semibold uppercase tracking-wider text-xs text-ink-400">Payment Status</p>
                 <p className="mt-1 text-sm font-bold uppercase text-forest-900">
                   {printInvoice.isReversed ? 'REVERSED / VOID' : printInvoice.status}
                 </p>
@@ -1295,10 +1295,10 @@ export function FinanceHub({
                     <tr key={item.id}>
                       <td className="py-2.5 pr-2 font-medium text-ink-900">{item.description}</td>
                       <td className="py-2.5 px-2 text-ink-600">{REVENUE_LABEL_MAP.get(streamKey) ?? streamKey}</td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{item.quantity}</td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{formatUgx(item.unitPriceUgx)}</td>
-                      <td className="py-2.5 px-2 text-right font-mono tabular-nums">{formatUgx(item.discountUgx)}</td>
-                      <td className="py-2.5 pl-2 text-right font-mono font-medium tabular-nums">
+                      <td className="py-2.5 px-2 text-right tabular-nums">{item.quantity}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">{formatUgx(item.unitPriceUgx)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">{formatUgx(item.discountUgx)}</td>
+                      <td className="py-2.5 pl-2 text-right font-medium tabular-nums">
                         {formatUgx(item.lineTotalUgx)}
                       </td>
                     </tr>
@@ -1312,27 +1312,27 @@ export function FinanceHub({
               <div className="w-full max-w-xs space-y-1.5 text-xs border-t border-sage-200 pt-3">
                 <div className="flex justify-between text-ink-600">
                   <span>Subtotal</span>
-                  <span className="font-mono tabular-nums">{formatUgx(printInvoice.subtotalUgx)}</span>
+                  <span className="tabular-nums">{formatUgx(printInvoice.subtotalUgx)}</span>
                 </div>
                 <div className="flex justify-between text-ink-600">
                   <span>Discounts</span>
-                  <span className="font-mono tabular-nums">-{formatUgx(printInvoice.discountUgx)}</span>
+                  <span className="tabular-nums">-{formatUgx(printInvoice.discountUgx)}</span>
                 </div>
                 <div className="flex justify-between text-ink-600">
                   <span>Tax ({printInvoice.taxRatePct ?? 0}%)</span>
-                  <span className="font-mono tabular-nums">{formatUgx(printInvoice.taxUgx ?? 0)}</span>
+                  <span className="tabular-nums">{formatUgx(printInvoice.taxUgx ?? 0)}</span>
                 </div>
                 <div className="flex justify-between border-t border-sage-200 pt-2 text-sm font-bold text-ink-900">
                   <span>Total</span>
-                  <span className="font-mono tabular-nums">{formatUgx(printInvoice.totalUgx)}</span>
+                  <span className="tabular-nums">{formatUgx(printInvoice.totalUgx)}</span>
                 </div>
                 <div className="flex justify-between text-forest-800 font-medium">
                   <span>Paid Amount</span>
-                  <span className="font-mono tabular-nums">{formatUgx(printInvoice.amountPaidUgx)}</span>
+                  <span className="tabular-nums">{formatUgx(printInvoice.amountPaidUgx)}</span>
                 </div>
                 <div className="flex justify-between text-gold-700 font-semibold">
                   <span>Outstanding Balance</span>
-                  <span className="font-mono tabular-nums">{formatUgx(printInvoice.outstandingUgx)}</span>
+                  <span className="tabular-nums">{formatUgx(printInvoice.outstandingUgx)}</span>
                 </div>
               </div>
             </div>
@@ -1342,7 +1342,7 @@ export function FinanceHub({
                 <strong>Notes:</strong> {printInvoice.notes}
               </p>
             )}
-            <p className="mt-6 text-center text-[11px] text-ink-500">
+            <p className="mt-6 text-center text-xs text-ink-500">
               Thank you for trusting {BUSINESS.name} — Compassionate Veterinary Care, {BUSINESS.cityRegion}.
             </p>
           </div>
@@ -1367,8 +1367,8 @@ export function FinanceHub({
             </div>
             <div className="text-center border-b border-sage-200 pb-3">
               <h2 className="font-display text-lg font-bold text-forest-900">{BUSINESS.name}</h2>
-              <p className="text-[11px] text-ink-600">{BUSINESS.location}</p>
-              <p className="text-[11px] font-mono text-ink-600">
+              <p className="text-xs text-ink-600">{BUSINESS.location}</p>
+              <p className="text-xs font-mono text-ink-600">
                 {BUSINESS.phones[0].display} · {BUSINESS.phones[1].display}
               </p>
               <p
@@ -1404,13 +1404,13 @@ export function FinanceHub({
               )}
               <div className="flex justify-between border-t border-sage-200 pt-2.5 text-sm font-bold text-forest-900">
                 <span>Amount</span>
-                <span className="font-mono tabular-nums">{formatUgx(printPayment.amountUgx)}</span>
+                <span className="tabular-nums">{formatUgx(printPayment.amountUgx)}</span>
               </div>
             </div>
             {printPayment.notes && (
-              <p className="border-t border-sage-100 pt-2 text-[11px] text-ink-600">{printPayment.notes}</p>
+              <p className="border-t border-sage-100 pt-2 text-xs text-ink-600">{printPayment.notes}</p>
             )}
-            <p className="text-center text-[11px] text-ink-500">
+            <p className="text-center text-xs text-ink-500">
               Thank you for trusting {BUSINESS.name}.
             </p>
           </div>

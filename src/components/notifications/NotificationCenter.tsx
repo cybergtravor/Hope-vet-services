@@ -725,36 +725,36 @@ export function NotificationCenter({
           <div className="rounded-lg border border-forest-200 bg-forest-50/50 p-3 text-xs">
             <div className="flex items-center justify-between font-semibold text-forest-900">
               <span className="inline-flex items-center gap-1.5"><Bell className="h-3.5 w-3.5" /> In-App</span>
-              <span className="text-[11px] font-mono text-forest-800">Active</span>
+              <span className="text-xs font-mono text-forest-800">Active</span>
             </div>
-            <p className="mt-1 text-[11px] text-ink-600">Delivered instantly when synced.</p>
+            <p className="mt-1 text-xs text-ink-600">Delivered instantly when synced.</p>
           </div>
           <div className={`rounded-lg border p-3 text-xs ${channels.email.configured ? 'border-forest-200 bg-white' : 'border-sage-200 bg-sage-50/70'}`}>
             <div className="flex items-center justify-between font-semibold text-ink-900">
               <span className="inline-flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" /> Email</span>
-              <span className={`text-[11px] font-mono ${channels.email.configured ? 'text-forest-800' : 'text-gold-800'}`}>
+              <span className={`text-xs font-mono ${channels.email.configured ? 'text-forest-800' : 'text-gold-800'}`}>
                 {channels.email.configured ? 'Configured' : 'Not configured'}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-ink-600">{channels.email.configured ? 'Resend API active.' : 'Delivery skipped until server keys are set.'}</p>
+            <p className="mt-1 text-xs text-ink-600">{channels.email.configured ? 'Resend API active.' : 'Delivery skipped until server keys are set.'}</p>
           </div>
           <div className={`rounded-lg border p-3 text-xs ${channels.sms.configured ? 'border-forest-200 bg-white' : 'border-sage-200 bg-sage-50/70'}`}>
             <div className="flex items-center justify-between font-semibold text-ink-900">
               <span className="inline-flex items-center gap-1.5"><Smartphone className="h-3.5 w-3.5" /> SMS</span>
-              <span className={`text-[11px] font-mono ${channels.sms.configured ? 'text-forest-800' : 'text-gold-800'}`}>
+              <span className={`text-xs font-mono ${channels.sms.configured ? 'text-forest-800' : 'text-gold-800'}`}>
                 {channels.sms.configured ? 'Configured' : 'Not configured'}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-ink-600">{channels.sms.configured ? "Africa's Talking active." : 'Delivery skipped until server keys are set.'}</p>
+            <p className="mt-1 text-xs text-ink-600">{channels.sms.configured ? "Africa's Talking active." : 'Delivery skipped until server keys are set.'}</p>
           </div>
           <div className={`rounded-lg border p-3 text-xs ${channels.whatsapp.configured ? 'border-forest-200 bg-white' : 'border-sage-200 bg-sage-50/70'}`}>
             <div className="flex items-center justify-between font-semibold text-ink-900">
               <span className="inline-flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> WhatsApp</span>
-              <span className={`text-[11px] font-mono ${channels.whatsapp.configured ? 'text-forest-800' : 'text-gold-800'}`}>
+              <span className={`text-xs font-mono ${channels.whatsapp.configured ? 'text-forest-800' : 'text-gold-800'}`}>
                 {channels.whatsapp.configured ? 'Configured' : 'Not configured'}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-ink-600">{channels.whatsapp.configured ? 'Cloud API active.' : 'Delivery skipped until server keys are set.'}</p>
+            <p className="mt-1 text-xs text-ink-600">{channels.whatsapp.configured ? 'Cloud API active.' : 'Delivery skipped until server keys are set.'}</p>
           </div>
         </div>
       )}
@@ -817,7 +817,7 @@ export function NotificationCenter({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-md border border-sage-200 bg-sage-50/70 px-3 py-2 text-[11px] text-ink-700">
+          <div className="flex items-center gap-2 rounded-md border border-sage-200 bg-sage-50/70 px-3 py-2 text-xs text-ink-700">
             <ShieldCheck className="h-4 w-4 text-forest-800 shrink-0" aria-hidden="true" />
             <span>
               Confidential clinical information is masked in previews and external messages (SMS/WhatsApp/Email). Click an alert to reveal its full details inside your authenticated session.
@@ -854,17 +854,17 @@ export function NotificationCenter({
                           <span className={`text-sm font-semibold ${n.severity === 'urgent' ? 'text-red-800' : 'text-ink-900'}`}>
                             {n.title}
                           </span>
-                          <span className="rounded border border-sage-200 bg-sage-50 px-1.5 py-0.5 text-[10px] font-medium text-ink-600">
+                          <span className="rounded border border-sage-200 bg-sage-50 px-1.5 py-0.5 text-xs font-medium text-ink-600">
                             {CATEGORY_LABELS[n.category] ?? n.category}
                           </span>
                           {n.isConfidentialClinical && (
-                            <span className="inline-flex items-center gap-1 rounded border border-forest-200 bg-forest-50 px-1.5 py-0.5 text-[10px] font-medium text-forest-800">
+                            <span className="inline-flex items-center gap-1 rounded border border-forest-200 bg-forest-50 px-1.5 py-0.5 text-xs font-medium text-forest-800">
                               <Lock className="h-2.5 w-2.5" aria-hidden="true" />
                               Confidential
                             </span>
                           )}
                           {n.syncState === 'pending' && (
-                            <span className="rounded border border-gold-300 bg-gold-50 px-1.5 py-0.5 text-[10px] font-medium text-gold-800">
+                            <span className="rounded border border-gold-300 bg-gold-50 px-1.5 py-0.5 text-xs font-medium text-gold-800">
                               Queued offline
                             </span>
                           )}
@@ -875,14 +875,14 @@ export function NotificationCenter({
                       </button>
 
                       <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <span className="text-[11px] font-mono text-ink-500">
+                        <span className="text-xs font-mono text-ink-500">
                           {formatRelativeTime(n.createdAt)}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleToggleExpand(n)}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-forest-800 hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-forest-800 hover:underline"
                           >
                             {expanded ? (
                               <><EyeOff className="h-3 w-3" /> Hide</>
@@ -894,7 +894,7 @@ export function NotificationCenter({
                             <button
                               type="button"
                               onClick={() => void handleMarkRead(n)}
-                              className="text-[11px] font-medium text-ink-500 hover:text-ink-900"
+                              className="text-xs font-medium text-ink-500 hover:text-ink-900"
                             >
                               Mark read
                             </button>
@@ -904,7 +904,7 @@ export function NotificationCenter({
                     </div>
 
                     {expanded && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-100 pt-2.5 text-[11px] text-ink-600">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-100 pt-2.5 text-xs text-ink-600">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {n.createdByName && <span>From: <strong>{n.createdByName}</strong> ·</span>}
                           {n.deliveries.map((d) => {
@@ -925,7 +925,7 @@ export function NotificationCenter({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 text-[11px]"
+                            className="h-7 text-xs"
                             onClick={() => onNavigate(n.actionModule!)}
                           >
                             Open {n.actionModule.replace('_', ' ')}
@@ -954,7 +954,7 @@ export function NotificationCenter({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-sage-50 text-[11px] font-semibold text-ink-600">
+                <thead className="bg-sage-50 text-xs font-semibold text-ink-600">
                   <tr>
                     <th className="px-4 py-2.5">Notification</th>
                     <th className="px-4 py-2.5">Channel</th>
@@ -971,17 +971,17 @@ export function NotificationCenter({
                     return (
                       <tr key={d.id}>
                         <td className="px-4 py-2.5 font-medium text-ink-900">{d.notificationTitle ?? 'Notification'}</td>
-                        <td className="px-4 py-2.5 uppercase font-mono text-[11px]">{d.channel}</td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-ink-600">{d.recipientMasked ?? '—'}</td>
+                        <td className="px-4 py-2.5 uppercase font-mono text-xs">{d.channel}</td>
+                        <td className="px-4 py-2.5 font-mono text-xs text-ink-600">{d.recipientMasked ?? '—'}</td>
                         <td className="px-4 py-2.5">
-                          <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-medium ${badge.cls}`}>
+                          <span className={`inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${badge.cls}`}>
                             {badge.label}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 text-[11px] text-ink-600 max-w-xs">
+                        <td className="px-4 py-2.5 text-xs text-ink-600 max-w-xs">
                           {d.errorMessage || (d.providerMessageId ? `Ref: ${d.providerMessageId}` : d.provider ?? '—')}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-ink-500">
+                        <td className="px-4 py-2.5 font-mono text-xs text-ink-500">
                           {d.createdAt ? formatRelativeTime(d.createdAt) : '—'}
                         </td>
                         {mode === 'staff' && (
@@ -991,13 +991,13 @@ export function NotificationCenter({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-7 text-[11px]"
+                                className="h-7 text-xs"
                                 onClick={() => void handleRetryDelivery(d.id)}
                               >
                                 Retry
                               </Button>
                             ) : (
-                              <span className="text-[11px] text-ink-400">—</span>
+                              <span className="text-xs text-ink-400">—</span>
                             )}
                           </td>
                         )}
@@ -1038,7 +1038,7 @@ export function NotificationCenter({
                   />
                   <div>
                     <p className="text-xs font-semibold text-ink-900">{opt.label}</p>
-                    <p className="text-[11px] text-ink-500">{opt.hint}</p>
+                    <p className="text-xs text-ink-500">{opt.hint}</p>
                   </div>
                 </label>
               ))}
@@ -1056,7 +1056,7 @@ export function NotificationCenter({
               />
               <div>
                 <p className="text-xs font-semibold text-forest-900">Hide confidential clinical details in previews</p>
-                <p className="text-[11px] text-ink-600">
+                <p className="text-xs text-ink-600">
                   When enabled, notification trays, SMS, WhatsApp, and email messages show a generic prompt requiring sign-in to view sensitive veterinary instructions or patient follow-ups.
                 </p>
               </div>
@@ -1109,7 +1109,7 @@ export function NotificationCenter({
               </button>
             </div>
             <form onSubmit={(e) => void handleSendInstruction(e)} className="space-y-4 p-5">
-              <div className="flex items-start gap-2 rounded-md border border-forest-200 bg-forest-50/60 p-3 text-[11px] text-forest-900">
+              <div className="flex items-start gap-2 rounded-md border border-forest-200 bg-forest-50/60 p-3 text-xs text-forest-900">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-forest-800" />
                 <span>
                   Clinical instructions are automatically marked <strong>confidential</strong>. Previews and external messages will prompt the owner to sign in to view full details.

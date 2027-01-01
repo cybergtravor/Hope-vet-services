@@ -175,7 +175,7 @@ export function ServicesEditor() {
       setError(err.error ?? 'Could not save service.');
       return;
     }
-    setMessage(editingId ? 'Service updated.' : 'Service saved to CMS.');
+    setMessage(editingId ? 'Service updated.' : 'Service added.');
     resetForm();
     await loadServices();
   };
@@ -309,7 +309,7 @@ export function ServicesEditor() {
               id="svc-img"
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="/src/assets/images/..."
+              placeholder="/uploads/… or /images/…"
               required
             />
             <input
@@ -342,7 +342,7 @@ export function ServicesEditor() {
               max={999}
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
-              className="w-20 font-mono tabular-nums"
+              className="w-20 tabular-nums"
             />
           </div>
           <label className="flex items-center gap-2 text-sm text-ink-700">
@@ -702,7 +702,7 @@ export function ProductsEditor() {
               min={0}
               value={costPriceUgx}
               onChange={(e) => setCostPriceUgx(e.target.value)}
-              className="font-mono tabular-nums"
+              className="tabular-nums"
             />
           </div>
           <div className="space-y-1.5">
@@ -713,7 +713,7 @@ export function ProductsEditor() {
               min={0}
               value={sellPriceUgx}
               onChange={(e) => setSellPriceUgx(e.target.value)}
-              className="font-mono tabular-nums"
+              className="tabular-nums"
             />
           </div>
         </div>
@@ -726,7 +726,7 @@ export function ProductsEditor() {
               min={0}
               value={stockQty}
               onChange={(e) => setStockQty(e.target.value)}
-              className="font-mono tabular-nums"
+              className="tabular-nums"
             />
           </div>
           <div className="space-y-1.5">
@@ -737,7 +737,7 @@ export function ProductsEditor() {
               min={0}
               value={reorderLevel}
               onChange={(e) => setReorderLevel(e.target.value)}
-              className="font-mono tabular-nums"
+              className="tabular-nums"
             />
           </div>
         </div>
@@ -818,13 +818,13 @@ export function ProductsEditor() {
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium text-ink-900">{p.name}</p>
                       {expired && (
-                        <span className="inline-flex items-center gap-1 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">
+                        <span className="inline-flex items-center gap-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-800">
                           <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                           Expired — Hidden Publicly
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-ink-500 font-mono tabular-nums">
+                    <p className="mt-0.5 text-xs text-ink-500 tabular-nums">
                       {p.sku} · Qty {p.stockQty} ·{' '}
                       {p.priceApproved && p.sellPriceUgx
                         ? formatUgx(p.sellPriceUgx)

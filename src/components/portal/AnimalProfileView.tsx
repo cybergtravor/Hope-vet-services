@@ -437,7 +437,7 @@ export function AnimalProfileView({
               <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
                 {animal.tagOrName}
               </h1>
-              <span className="font-mono text-xs font-semibold text-forest-800 tabular-nums">
+              <span className="text-xs font-semibold text-forest-800 tabular-nums">
                 {animal.animalCode || `ID #${animal.id}`}
               </span>
             </div>
@@ -514,7 +514,7 @@ export function AnimalProfileView({
                 setTab('overview');
                 openPatientEditor();
               }}
-              className="text-[11px] font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700"
+              className="text-xs font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700"
             >
               Update Warnings
             </button>
@@ -559,19 +559,19 @@ export function AnimalProfileView({
                 </div>
               )}
               <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-xs sm:grid-cols-3">
-                <div><dt className="text-ink-500">Animal ID</dt><dd className="font-mono font-semibold tabular-nums">{animal.animalCode || `#${animal.id}`}</dd></div>
+                <div><dt className="text-ink-500">Animal ID</dt><dd className="font-semibold tabular-nums">{animal.animalCode || `#${animal.id}`}</dd></div>
                 <div><dt className="text-ink-500">Species</dt><dd className="font-medium">{animal.species}</dd></div>
                 <div><dt className="text-ink-500">Breed</dt><dd className="font-medium">{animal.breed || '—'}</dd></div>
                 <div><dt className="text-ink-500">Sex</dt><dd className="capitalize font-medium">{animal.sex.replace('_', ' ')}</dd></div>
                 <div><dt className="text-ink-500">DOB / Est. Age</dt><dd className="font-medium">{animal.dateOfBirth || animal.estimatedAge || '—'}</dd></div>
-                <div><dt className="text-ink-500">Weight</dt><dd className="font-mono font-medium tabular-nums">{animal.weightKg ? `${animal.weightKg} kg` : '—'}</dd></div>
+                <div><dt className="text-ink-500">Weight</dt><dd className="font-medium tabular-nums">{animal.weightKg ? `${animal.weightKg} kg` : '—'}</dd></div>
                 <div><dt className="text-ink-500">Colour</dt><dd className="font-medium">{animal.colorOrMarkings || '—'}</dd></div>
                 <div><dt className="text-ink-500">Microchip / Tag</dt><dd className="font-mono font-medium">{animal.microchipOrTag || '—'}</dd></div>
                 <div><dt className="text-ink-500">Registered</dt><dd className="font-mono font-medium">{animal.registrationDate || animal.createdAt.slice(0, 10)}</dd></div>
                 <div className="col-span-2 sm:col-span-3"><dt className="text-ink-500">Identification Marks</dt><dd className="font-medium">{animal.identificationMarks || '—'}</dd></div>
                 <div><dt className="text-ink-500">Status</dt><dd className="capitalize font-semibold text-forest-800">{animal.status}</dd></div>
                 <div><dt className="text-ink-500">Group / Flock</dt><dd className="font-medium">{animal.isGroupOrFlock ? `Flock (${animal.headCount})` : 'Individual'}</dd></div>
-                <div><dt className="text-ink-500">Record Version</dt><dd className="font-mono font-medium tabular-nums">v{animal.version}</dd></div>
+                <div><dt className="text-ink-500">Record Version</dt><dd className="font-medium tabular-nums">v{animal.version}</dd></div>
               </dl>
             </div>
 
@@ -673,7 +673,7 @@ export function AnimalProfileView({
                   className="mx-auto h-36 w-36 rounded border border-sage-200 p-1.5"
                 />
               )}
-              <p className="font-mono text-xs text-forest-900 tabular-nums">
+              <p className="text-xs text-forest-900 tabular-nums">
                 {animal.animalCode || `HVS-${animal.id}`}
               </p>
               <Button
@@ -691,7 +691,7 @@ export function AnimalProfileView({
             <div className="rounded-lg border border-sage-200 bg-white p-5 text-xs space-y-2">
               <p className="font-semibold text-ink-900">Owner &amp; Farm</p>
               <p><strong>Owner:</strong> {owner?.fullName || '—'}</p>
-              <p><strong>Phone:</strong> <span className="font-mono tabular-nums">{owner?.phone || '—'}</span></p>
+              <p><strong>Phone:</strong> <span className="tabular-nums">{owner?.phone || '—'}</span></p>
               <p><strong>Location:</strong> {owner?.location || '—'}</p>
               {farm && (
                 <div className="border-t border-sage-100 pt-2">
@@ -744,7 +744,7 @@ export function AnimalProfileView({
                       <span className="font-semibold text-forest-800">{ev.kind}</span>
                       <p className="text-ink-700 mt-0.5">{ev.summary}</p>
                     </div>
-                    <span className="font-mono text-ink-500 tabular-nums">{ev.date}</span>
+                    <span className="text-ink-500 tabular-nums">{ev.date}</span>
                   </li>
                 ))}
             </ul>
@@ -771,18 +771,18 @@ export function AnimalProfileView({
               ) : (
                 bundle.consultations.map((c) => (
                   <tr key={c.id}>
-                    <td className="px-5 py-3 font-mono tabular-nums">{c.visitDate}</td>
+                    <td className="px-5 py-3 tabular-nums">{c.visitDate}</td>
                     <td className="px-5 py-3">
                       <p className="font-medium text-ink-900">{c.presentingComplaint}</p>
-                      {c.symptoms && <p className="text-[11px] text-ink-600">Symptoms: {c.symptoms}</p>}
+                      {c.symptoms && <p className="text-xs text-ink-600">Symptoms: {c.symptoms}</p>}
                     </td>
-                    <td className="px-5 py-3 text-ink-600 font-mono text-[11px]">
+                    <td className="px-5 py-3 text-ink-600 font-mono text-xs">
                       {[c.temperatureC && `${c.temperatureC}°C`, c.pulseBpm && `${c.pulseBpm}bpm`, c.respiratoryRateRpm && `${c.respiratoryRateRpm}rpm`, c.weightKg && `${c.weightKg}kg`].filter(Boolean).join(' · ') || '—'}
                     </td>
                     <td className="px-5 py-3">
                       <p>{c.diagnosis || '—'}</p>
                       {(c.attendingVetName || c.signedByName) && (
-                        <p className="text-[11px] text-ink-500">Vet: {c.signedByName || c.attendingVetName}</p>
+                        <p className="text-xs text-ink-500">Vet: {c.signedByName || c.attendingVetName}</p>
                       )}
                     </td>
                     <td className="px-5 py-3 capitalize text-forest-800">{c.status}</td>
@@ -815,7 +815,7 @@ export function AnimalProfileView({
                 <li key={c.id} className="py-3 space-y-1">
                   <div className="flex justify-between font-semibold">
                     <span>{c.diagnosis}</span>
-                    <span className="font-mono text-ink-500 tabular-nums">{c.visitDate}</span>
+                    <span className="text-ink-500 tabular-nums">{c.visitDate}</span>
                   </div>
                   {c.treatmentPlan && <p className="text-ink-600">Plan: {c.treatmentPlan}</p>}
                 </li>
@@ -845,28 +845,28 @@ export function AnimalProfileView({
                   <tr key={rx.id} className={rx.status === 'amended' ? 'bg-sage-50/60 text-ink-500' : ''}>
                     <td className="px-5 py-3 font-medium">
                       {rx.medicationName} {rx.strength ? `(${rx.strength})` : ''}
-                      <p className="text-[11px] font-normal text-ink-600">{rx.frequency} · {rx.duration}</p>
+                      <p className="text-xs font-normal text-ink-600">{rx.frequency} · {rx.duration}</p>
                       {rx.withdrawalPeriod && (
-                        <p className="text-[11px] font-normal text-amber-800">Withdrawal: {rx.withdrawalPeriod}</p>
+                        <p className="text-xs font-normal text-amber-800">Withdrawal: {rx.withdrawalPeriod}</p>
                       )}
                       {rx.parentPrescriptionId && (
-                        <p className="text-[11px] text-forest-800">
+                        <p className="text-xs text-forest-800">
                           Amendment of Rx #{rx.parentPrescriptionId}: {rx.amendmentReason}
                         </p>
                       )}
                     </td>
                     <td className="px-5 py-3">
                       {rx.dosage}{rx.route ? ` · ${rx.route}` : ''}
-                      {rx.instructions && <p className="text-[11px] text-ink-500">{rx.instructions}</p>}
+                      {rx.instructions && <p className="text-xs text-ink-500">{rx.instructions}</p>}
                     </td>
-                    <td className="px-5 py-3 text-[11px]">
+                    <td className="px-5 py-3 text-xs">
                       <p className="font-mono text-ink-700">{rx.prescriptionDate || rx.createdAt.slice(0, 10)}</p>
                       <p className="text-ink-600">{rx.prescribedByName || 'Veterinary Staff'}</p>
                     </td>
                     <td className="px-5 py-3 space-y-1">
                       <span className="capitalize block font-medium">{rx.status}</span>
                       {rx.requiresVetAuth && (
-                        <span className={`inline-flex items-center gap-1 text-[10px] font-semibold ${rx.authorizedAt ? 'text-forest-800' : 'text-amber-800'}`}>
+                        <span className={`inline-flex items-center gap-1 text-xs font-semibold ${rx.authorizedAt ? 'text-forest-800' : 'text-amber-800'}`}>
                           {rx.authorizedAt ? <ShieldCheck className="h-3 w-3" /> : <ShieldAlert className="h-3 w-3" />}
                           {rx.authorizedAt ? `Auth: ${rx.authorizedByName || 'Vet'}` : 'Awaiting Vet Auth'}
                         </span>
@@ -911,8 +911,8 @@ export function AnimalProfileView({
                   <tr key={v.id}>
                     <td className="px-5 py-3 font-medium">{v.vaccineName}</td>
                     <td className="px-5 py-3 font-mono">{v.batchNumber || '—'}</td>
-                    <td className="px-5 py-3 font-mono tabular-nums">{v.dateAdministered}</td>
-                    <td className="px-5 py-3 font-mono tabular-nums">{v.nextDueDate || '—'}</td>
+                    <td className="px-5 py-3 tabular-nums">{v.dateAdministered}</td>
+                    <td className="px-5 py-3 tabular-nums">{v.nextDueDate || '—'}</td>
                     <td className="px-5 py-3">{v.administeredByName || '—'}</td>
                     <td className="px-5 py-3">
                       <Button
@@ -952,8 +952,8 @@ export function AnimalProfileView({
                   <tr key={d.id}>
                     <td className="px-5 py-3 font-medium">{d.productName}</td>
                     <td className="px-5 py-3 font-mono">{d.batchNumber || '—'}</td>
-                    <td className="px-5 py-3 font-mono tabular-nums">{d.dateAdministered}</td>
-                    <td className="px-5 py-3 font-mono tabular-nums">{d.nextDueDate || '—'}</td>
+                    <td className="px-5 py-3 tabular-nums">{d.dateAdministered}</td>
+                    <td className="px-5 py-3 tabular-nums">{d.nextDueDate || '—'}</td>
                     <td className="px-5 py-3">{d.administeredByName || '—'}</td>
                   </tr>
                 ))
@@ -1018,7 +1018,7 @@ export function AnimalProfileView({
                 ) : (
                   bundle.surgeries.map((s) => (
                     <tr key={s.id}>
-                      <td className="px-5 py-3 font-mono tabular-nums">{s.surgeryDate}</td>
+                      <td className="px-5 py-3 tabular-nums">{s.surgeryDate}</td>
                       <td className="px-5 py-3 font-medium">{s.procedureName}</td>
                       <td className="px-5 py-3">{s.surgeonName}</td>
                       <td className="px-5 py-3">{s.outcome || '—'}</td>
@@ -1115,8 +1115,8 @@ export function AnimalProfileView({
                   }}
                   className="mt-1 block w-full text-xs text-ink-600"
                 />
-                {uploading && <p className="mt-1 text-[11px] text-forest-800">Uploading…</p>}
-                {attUrl && <p className="mt-1 text-[11px] text-forest-800">Ready: {attUrl}</p>}
+                {uploading && <p className="mt-1 text-xs text-forest-800">Uploading…</p>}
+                {attUrl && <p className="mt-1 text-xs text-forest-800">Ready: {attUrl}</p>}
               </div>
               <div>
                 <Label htmlFor="att-notes">Notes (optional)</Label>
@@ -1188,7 +1188,7 @@ export function AnimalProfileView({
                 <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div>
                     <p className="font-semibold text-ink-900">{f.reason}</p>
-                    <p className="font-mono text-ink-500 tabular-nums">Due: {f.dueDate} · <span className="capitalize font-sans">{f.status}</span></p>
+                    <p className="text-ink-500 tabular-nums">Due: {f.dueDate} · <span className="capitalize font-sans">{f.status}</span></p>
                   </div>
                   {f.status === 'scheduled' && canManagePatients && (
                     <div className="flex gap-2">
@@ -1216,7 +1216,7 @@ export function AnimalProfileView({
                 Immutable Clinical Audit Log
               </h2>
             </div>
-            <span className="text-[11px] text-ink-500">Append-only · Records cannot be silently overwritten</span>
+            <span className="text-xs text-ink-500">Append-only · Records cannot be silently overwritten</span>
           </div>
           {!bundle.auditLogs || bundle.auditLogs.length === 0 ? (
             <p className="text-xs text-ink-500">No audit entries recorded yet for this patient.</p>
@@ -1228,7 +1228,7 @@ export function AnimalProfileView({
                     <span className="font-semibold text-ink-900 capitalize">
                       {log.entityType.replace('_', ' ')} #{log.entityId} — {log.action.replace('_', ' ')}
                     </span>
-                    <span className="font-mono text-[11px] text-ink-500 tabular-nums">
+                    <span className="text-xs text-ink-500 tabular-nums">
                       {new Date(log.createdAt).toLocaleString('en-UG')}
                     </span>
                   </div>
@@ -1237,7 +1237,7 @@ export function AnimalProfileView({
                     <span className="capitalize text-ink-500">({log.actorRole.replace('_', ' ')})</span>
                   </p>
                   {log.reason && (
-                    <p className="rounded bg-sage-50 px-2.5 py-1 text-[11px] text-forest-900">
+                    <p className="rounded bg-sage-50 px-2.5 py-1 text-xs text-forest-900">
                       <strong>Reason / Note:</strong> {log.reason}
                     </p>
                   )}

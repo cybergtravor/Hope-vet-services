@@ -1,5 +1,5 @@
 /**
- * @fileoverview Website CMS Manager (`CmsManager`).
+ * @fileoverview Website content Manager (`CmsManager`).
  * Manages Animal Health Blog articles, client testimonial approvals, and dynamic
  * `site_settings` (opening hours, social media links, doctor portrait/bio override).
  */
@@ -93,7 +93,7 @@ export function CmsManager({ canManage = true }: { canManage?: boolean } = {}) {
         });
       }
     } catch {
-      setErrorMessage('Unable to load CMS content right now.');
+      setErrorMessage('Could not load the website content.');
     }
   }, []);
 
@@ -269,7 +269,7 @@ export function CmsManager({ canManage = true }: { canManage?: boolean } = {}) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Website CMS
+            Website content
           </h1>
           <p className="mt-1 text-sm text-ink-600">
             Manage services, shop products, blog articles, doctor portfolio, verified testimonials,
@@ -406,7 +406,7 @@ export function CmsManager({ canManage = true }: { canManage?: boolean } = {}) {
                   id="cms-blog-cover"
                   value={coverImageUrl}
                   onChange={(e) => setCoverImageUrl(e.target.value)}
-                  placeholder="/uploads/... or /src/assets/images/..."
+                  placeholder="/uploads/… or /images/…"
                 />
                 <input
                   ref={blogFileRef}

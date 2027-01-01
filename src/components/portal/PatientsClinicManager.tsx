@@ -418,16 +418,16 @@ export function PatientsClinicManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Animal Patients
+            Animals
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Register companion animals, livestock, and poultry flocks with unique IDs and QR codes.
+            Pets, livestock and flocks, each with its own ID and QR code.
           </p>
         </div>
         {canManage && (
           <Button type="button" onClick={() => setShowRegister((v) => !v)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            {showRegister ? 'Close Form' : 'Register Patient'}
+            {showRegister ? 'Close Form' : 'Register animal'}
           </Button>
         )}
       </div>
@@ -450,7 +450,7 @@ export function PatientsClinicManager({
         >
           <div className="flex items-center justify-between border-b border-sage-100 pb-3">
             <h2 className="font-display text-lg font-bold text-ink-900">New Animal Registration</h2>
-            <span className="text-[11px] text-ink-500">Unique Animal ID &amp; QR code generated automatically</span>
+            <span className="text-xs text-ink-500">Unique Animal ID &amp; QR code generated automatically</span>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -567,8 +567,8 @@ export function PatientsClinicManager({
                 }}
                 className="mt-1 block w-full text-xs text-ink-600"
               />
-              {uploadingPhoto && <p className="text-[11px] text-forest-800">Uploading photo…</p>}
-              {photoUrl && <p className="text-[11px] text-forest-800">Uploaded: {photoUrl}</p>}
+              {uploadingPhoto && <p className="text-xs text-forest-800">Uploading photo…</p>}
+              {photoUrl && <p className="text-xs text-forest-800">Uploaded: {photoUrl}</p>}
             </div>
 
             <div className="flex items-center gap-3 pt-5">
@@ -632,7 +632,7 @@ export function PatientsClinicManager({
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setShowRegister(false)}>Cancel</Button>
             <Button type="submit" disabled={saving || uploadingPhoto}>
-              {saving ? 'Registering…' : isOnline ? 'Register Patient' : 'Save Offline'}
+              {saving ? 'Registering…' : isOnline ? 'Register animal' : 'Save Offline'}
             </Button>
           </div>
         </form>
@@ -691,11 +691,11 @@ export function PatientsClinicManager({
             {loading ? (
               <tr><td colSpan={6} className="px-5 py-10 text-center text-ink-500">Loading patients…</td></tr>
             ) : patients.length === 0 ? (
-              <tr><td colSpan={6} className="px-5 py-10 text-center text-ink-500">No animal patients found. Register the first patient above.</td></tr>
+              <tr><td colSpan={6} className="px-5 py-10 text-center text-ink-500">No animals yet. Register the first one above.</td></tr>
             ) : (
               patients.map((p) => (
                 <tr key={p.id} className="hover:bg-sage-50/60">
-                  <td className="px-5 py-3 font-mono font-semibold text-forest-900 tabular-nums">
+                  <td className="px-5 py-3 font-semibold text-forest-900 tabular-nums">
                     {p.animalCode || `#${p.id}`}
                   </td>
                   <td className="px-5 py-3">
@@ -707,10 +707,10 @@ export function PatientsClinicManager({
                       {p.tagOrName}
                     </button>
                     {p.isGroupOrFlock && (
-                      <p className="text-[11px] text-ink-500">Flock ({p.headCount})</p>
+                      <p className="text-xs text-ink-500">Flock ({p.headCount})</p>
                     )}
                     {(p.allergies || p.medicalWarnings) && (
-                      <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-amber-800">
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-amber-800">
                         <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                         {p.allergies ? `Allergy: ${p.allergies}` : p.medicalWarnings}
                       </p>
@@ -721,7 +721,7 @@ export function PatientsClinicManager({
                   </td>
                   <td className="px-5 py-3 text-ink-700">
                     {p.customerName || '—'}
-                    {p.farmName && <p className="text-[11px] text-ink-500">{p.farmName}</p>}
+                    {p.farmName && <p className="text-xs text-ink-500">{p.farmName}</p>}
                   </td>
                   <td className="px-5 py-3 capitalize text-forest-800">{p.status}</td>
                   <td className="px-5 py-3 text-right whitespace-nowrap space-x-2">
@@ -752,11 +752,11 @@ export function PatientsClinicManager({
             {qrModalUrl && (
               <img src={qrModalUrl} alt="Patient QR code" className="mx-auto h-48 w-48 rounded border border-sage-200 p-2" />
             )}
-            <p className="font-mono text-xs font-semibold text-forest-900 tabular-nums">
+            <p className="text-xs font-semibold text-forest-900 tabular-nums">
               {qrModalAnimal.animalCode || `HVS-${qrModalAnimal.id}`}
             </p>
             <p className="text-xs text-ink-600">{qrModalAnimal.species} · {qrModalAnimal.customerName || '—'}</p>
-            <p className="text-[10px] text-ink-400">Hope Veterinary Services — Animal Identification Tag</p>
+            <p className="text-xs text-ink-400">Hope Veterinary Services — Animal Identification Tag</p>
             <div className="flex gap-2 justify-center pt-1 print:hidden">
               <Button type="button" size="sm" onClick={() => window.print()}>
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />

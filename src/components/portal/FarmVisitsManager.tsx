@@ -772,16 +772,16 @@ export function FarmVisitsManager({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="font-mono text-ink-700">{v.visitDate}</div>
                         {v.reportNumber && (
-                          <div className="font-mono text-[10px] text-ink-400">{v.reportNumber}</div>
+                          <div className="font-mono text-xs text-ink-400">{v.reportNumber}</div>
                         )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-ink-900">{v.customerName ?? 'Client'}</div>
-                        <div className="text-[11px] text-ink-500">{v.farmName ?? '—'}</div>
+                        <div className="text-xs text-ink-500">{v.farmName ?? '—'}</div>
                       </td>
                       <td className="px-4 py-3 text-ink-800">{v.purpose}</td>
                       <td className="px-4 py-3 text-ink-600">{v.location}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      <td className="px-4 py-3 text-right tabular-nums">
                         UGX {Math.round(Number(v.feeUgx ?? 0)).toLocaleString('en-UG')}
                       </td>
                       <td className="px-4 py-3 capitalize text-ink-700">{v.status}</td>
@@ -796,7 +796,7 @@ export function FarmVisitsManager({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-xs"
                             disabled={!isOnline || reportLoading}
                             onClick={() => void openReport(v.id!)}
                           >
@@ -804,7 +804,7 @@ export function FarmVisitsManager({
                             Report
                           </Button>
                         ) : (
-                          <span className="text-[11px] text-ink-400">Sync first</span>
+                          <span className="text-xs text-ink-400">Sync first</span>
                         )}
                       </td>
                     </tr>
@@ -820,20 +820,20 @@ export function FarmVisitsManager({
         <div className="space-y-6">
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
             <div className="rounded-lg border border-sage-200 bg-white p-4">
-              <p className="text-[11px] font-medium text-ink-500">Tracked Farms</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-ink-900 tabular-nums">{farms.length}</p>
+              <p className="text-xs font-medium text-ink-500">Tracked Farms</p>
+              <p className="mt-1 text-2xl font-bold text-ink-900 tabular-nums">{farms.length}</p>
             </div>
             <div className="rounded-lg border border-sage-200 bg-white p-4">
-              <p className="text-[11px] font-medium text-ink-500">Logged Events</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-ink-900 tabular-nums">{herdEvents.length}</p>
+              <p className="text-xs font-medium text-ink-500">Logged Events</p>
+              <p className="mt-1 text-2xl font-bold text-ink-900 tabular-nums">{herdEvents.length}</p>
             </div>
             <div className="rounded-lg border border-sage-200 bg-white p-4">
-              <p className="text-[11px] font-medium text-ink-500">Births Recorded</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-forest-800 tabular-nums">+{totalBirths}</p>
+              <p className="text-xs font-medium text-ink-500">Births Recorded</p>
+              <p className="mt-1 text-2xl font-bold text-forest-800 tabular-nums">+{totalBirths}</p>
             </div>
             <div className="rounded-lg border border-sage-200 bg-white p-4">
-              <p className="text-[11px] font-medium text-ink-500">Mortalities Recorded</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-red-700 tabular-nums">{totalMortalities}</p>
+              <p className="text-xs font-medium text-ink-500">Mortalities Recorded</p>
+              <p className="mt-1 text-2xl font-bold text-red-700 tabular-nums">{totalMortalities}</p>
             </div>
           </div>
 
@@ -938,14 +938,14 @@ export function FarmVisitsManager({
                       <td className="px-4 py-3 font-mono whitespace-nowrap text-ink-700">{e.eventDate}</td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-ink-900">{e.farmName ?? `Farm #${e.farmId}`}</div>
-                        <div className="text-[11px] text-ink-500">{e.groupName}</div>
+                        <div className="text-xs text-ink-500">{e.groupName}</div>
                       </td>
                       <td className="px-4 py-3 capitalize font-medium text-forest-900">{e.eventType}</td>
                       <td className="px-4 py-3 text-ink-700">{e.species}</td>
-                      <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${e.headCountDelta < 0 ? 'text-red-700' : e.headCountDelta > 0 ? 'text-forest-800' : 'text-ink-500'}`}>
+                      <td className={`px-4 py-3 text-right tabular-nums font-semibold ${e.headCountDelta < 0 ? 'text-red-700' : e.headCountDelta > 0 ? 'text-forest-800' : 'text-ink-500'}`}>
                         {e.headCountDelta > 0 ? `+${e.headCountDelta}` : e.headCountDelta}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-700">
+                      <td className="px-4 py-3 text-right tabular-nums text-ink-700">
                         {e.totalAfter != null ? e.totalAfter : '—'}
                       </td>
                       <td className="px-4 py-3 text-ink-600 max-w-xs truncate">{e.notes ?? '—'}</td>
@@ -969,7 +969,7 @@ export function FarmVisitsManager({
           <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-xl bg-white shadow-xl p-6 space-y-5 print:max-h-none print:shadow-none print:rounded-none">
             <div className="flex items-start justify-between gap-4 border-b border-sage-200 pb-4">
               <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-forest-800">
+                <p className="font-mono text-xs font-semibold uppercase tracking-wide text-forest-800">
                   {BUSINESS.name} · Official Farm Visit Report
                 </p>
                 <h2 className="font-display text-xl font-bold text-ink-900 mt-0.5">
@@ -997,12 +997,12 @@ export function FarmVisitsManager({
 
             <div className="grid gap-3 sm:grid-cols-2 rounded-lg border border-sage-200 bg-sage-50/50 p-4 text-xs">
               <div>
-                <p className="text-[10px] font-semibold uppercase text-ink-400">Client / Farm Owner</p>
+                <p className="text-xs font-semibold uppercase text-ink-400">Client / Farm Owner</p>
                 <p className="font-semibold text-ink-900">{reportBundle.owner?.fullName ?? '—'}</p>
                 <p className="text-ink-600">{reportBundle.owner?.phone ?? ''}</p>
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase text-ink-400">Farm & Herd</p>
+                <p className="text-xs font-semibold uppercase text-ink-400">Farm & Herd</p>
                 <p className="font-semibold text-ink-900">
                   {reportBundle.farm?.farmName ?? 'Field / On-Site Visit'}
                 </p>
@@ -1011,7 +1011,7 @@ export function FarmVisitsManager({
                 </p>
               </div>
               <div className="sm:col-span-2">
-                <p className="text-[10px] font-semibold uppercase text-ink-400">Purpose of Visit</p>
+                <p className="text-xs font-semibold uppercase text-ink-400">Purpose of Visit</p>
                 <p className="font-medium text-ink-900">{reportBundle.visit.purpose}</p>
               </div>
             </div>
@@ -1067,7 +1067,7 @@ export function FarmVisitsManager({
 
               {reportBundle.herdEvents.length > 0 && (
                 <div className="space-y-1.5 border-t border-sage-200 pt-3">
-                  <p className="text-[11px] font-semibold uppercase text-ink-500">Linked Herd Events</p>
+                  <p className="text-xs font-semibold uppercase text-ink-500">Linked Herd Events</p>
                   <ul className="divide-y divide-sage-100 rounded border border-sage-200 text-xs">
                     {reportBundle.herdEvents.map((ev) => (
                       <li key={ev.id} className="flex items-center justify-between px-3 py-2">
@@ -1081,7 +1081,7 @@ export function FarmVisitsManager({
 
               {reportBundle.invoices.length > 0 && (
                 <div className="space-y-1.5 border-t border-sage-200 pt-3">
-                  <p className="text-[11px] font-semibold uppercase text-ink-500">Linked Invoices</p>
+                  <p className="text-xs font-semibold uppercase text-ink-500">Linked Invoices</p>
                   <ul className="divide-y divide-sage-100 rounded border border-sage-200 text-xs">
                     {reportBundle.invoices.map((inv) => (
                       <li key={inv.id} className="flex items-center justify-between px-3 py-2">

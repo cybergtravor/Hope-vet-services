@@ -321,7 +321,7 @@ export function ServiceDetailPage({
                   >
                     <a
                       href={phone.href}
-                      className="font-mono text-sm font-medium text-forest-900 hover:underline underline-offset-4 tabular-nums"
+                      className="text-sm font-medium text-forest-900 hover:underline underline-offset-4 tabular-nums"
                     >
                       {phone.display}
                     </a>

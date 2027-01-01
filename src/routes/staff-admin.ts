@@ -963,7 +963,15 @@ router.get(
       const isAdmin = req.appUser?.roleSlug === 'admin';
       const can = (p: string) => isAdmin || perms.has(p);
 
-      const results: Array<{ module: string; title: string; subtitle: string; id: string }> = [];
+      const results: Array<{
+        module: string;
+        title: string;
+        subtitle: string;
+        id: string;
+        recordId: number;
+        /** Text that finds this record in the list it belongs to. */
+        term: string;
+      }> = [];
 
       if (can('customers.view')) {
         const rows = await db
@@ -977,8 +985,10 @@ router.get(
           results.push({
             module: 'customers',
             title: r.fullName,
-            subtitle: `Customer · ${r.phone}`,
+            subtitle: `Client, ${r.phone}`,
             id: `c-${r.id}`,
+            recordId: r.id,
+            term: r.phone,
           }),
         );
       }
@@ -993,8 +1003,10 @@ router.get(
           results.push({
             module: 'patients',
             title: r.tagOrName,
-            subtitle: `Patient · ${r.species}`,
+            subtitle: `Animal, ${r.species}`,
             id: `a-${r.id}`,
+            recordId: r.id,
+            term: r.tagOrName,
           }),
         );
       }
@@ -1015,9 +1027,11 @@ router.get(
         rows.forEach((r) =>
           results.push({
             module: 'appointments',
-            title: `${r.bookingRef} — ${r.customerName}`,
-            subtitle: `Appointment · ${r.appointmentDate}`,
+            title: r.customerName,
+            subtitle: `Booking ${r.bookingRef}, ${r.appointmentDate}`,
             id: `ap-${r.id}`,
+            recordId: r.id,
+            term: r.bookingRef ?? r.customerName,
           }),
         );
       }
@@ -1030,10 +1044,12 @@ router.get(
           .limit(5);
         rows.forEach((r) =>
           results.push({
-            module: 'inventory',
+            module: can('inventory.view') ? 'inventory' : can('pharmacy.view') ? 'pharmacy' : 'shop',
             title: r.name,
-            subtitle: `SKU ${r.sku} · Qty ${r.stockQty}`,
+            subtitle: `Product ${r.sku}, ${r.stockQty} in stock`,
             id: `p-${r.id}`,
+            recordId: r.id,
+            term: r.name,
           }),
         );
       }

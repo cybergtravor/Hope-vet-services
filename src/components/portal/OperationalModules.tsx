@@ -47,7 +47,16 @@ export function ModuleHeader({
   );
 }
 
-export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; canManage: boolean }) {
+export function CustomersModule({
+  isOnline,
+  canManage,
+  initialSearch = '',
+}: {
+  isOnline: boolean;
+  canManage: boolean;
+  initialSearch?: string;
+}) {
+  const [search, setSearch] = useState(initialSearch);
   const [items, setItems] = useState<Array<Record<string, unknown>>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -110,7 +119,7 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
     const payload = { fullName: fullName.trim(), phone: phone.trim(), location: location.trim(), customerType };
     if (!isOnline) {
       await queueOfflineMutation('customers', 'create', payload, createMutationId());
-      setNotice('Saved offline — will sync automatically when online.');
+      setNotice('Saved on this device. It will be sent when you are online.');
       setFullName('');
       setPhone('');
       setLocation('');
@@ -187,18 +196,23 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
     await load();
   };
 
+  const term = search.trim().toLowerCase();
+  const visible = term
+    ? items.filter((c) => [c['fullName'], c['phone'], c['location']].some((v) => String(v ?? '').toLowerCase().includes(term)))
+    : items;
+
   return (
     <div className="space-y-6">
       <ModuleHeader
-        title="Customers"
-        description="Registered pet owners, livestock farmers, and commercial clients."
+        title="Clients"
+        description="Pet owners, farmers and businesses the clinic serves."
         onRefresh={() => void load()}
         loading={loading}
       />
       {!isOnline && (
         <p className="flex items-center gap-2 text-xs text-gold-700">
           <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-          Offline mode — viewing cached customers; new records and updates queue locally with conflict checking.
+          You are offline. This list was saved earlier, and anything you add is sent when you reconnect.
         </p>
       )}
       {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
@@ -228,7 +242,7 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
           </div>
           <Button type="submit" size="sm">
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add Customer
+            Add client
           </Button>
         </form>
       )}
@@ -237,7 +251,7 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
         <form onSubmit={(e) => void handleUpdate(e)} className="rounded-lg border border-forest-800/30 bg-sage-50/70 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold text-forest-900">
-              Edit Customer #{editingCustomer.id} (v{editingCustomer.version})
+              Edit client
             </h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditingCustomer(null)}>Cancel</Button>
           </div>
@@ -250,10 +264,19 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
               <option value="farm">Farm</option>
               <option value="commercial">Commercial</option>
             </Select>
-            <Button type="submit" size="sm">Save Update</Button>
+            <Button type="submit" size="sm">Save changes</Button>
           </div>
         </form>
       )}
+
+      <Input
+        type="search"
+        aria-label="Search clients"
+        placeholder="Search by name, phone or area"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="max-w-md"
+      />
 
       <div className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
         <table className="w-full text-left text-xs">
@@ -270,10 +293,10 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
           <tbody className="divide-y divide-sage-100">
             {loading ? (
               <tr><td colSpan={canManage ? 6 : 5} className="px-5 py-10 text-center text-ink-500">Loading records…</td></tr>
-            ) : items.length === 0 ? (
-              <tr><td colSpan={canManage ? 6 : 5} className="px-5 py-10 text-center text-ink-500">No customers registered yet.</td></tr>
+            ) : visible.length === 0 ? (
+              <tr><td colSpan={canManage ? 6 : 5} className="px-5 py-10 text-center text-ink-500">{term ? 'No client matches that search.' : 'No clients yet. Add the first one above.'}</td></tr>
             ) : (
-              items.map((c, idx) => {
+              visible.map((c, idx) => {
                 const numericId = Number(c['serverId'] ?? c['id']);
                 const canEdit = canManage && Number.isInteger(numericId) && numericId > 0;
                 return (
@@ -290,7 +313,7 @@ export function CustomersModule({ isOnline, canManage }: { isOnline: boolean; ca
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-xs"
                             onClick={() =>
                               setEditingCustomer({
                                 id: numericId,
@@ -782,7 +805,7 @@ export function FinanceModule() {
         ].map((card) => (
           <div key={card.label} className="rounded-lg border border-sage-200 bg-white p-5">
             <p className="text-xs text-ink-500">{card.label}</p>
-            <p className="mt-2 font-mono text-lg font-bold text-ink-900 tabular-nums">
+            <p className="mt-2 text-lg font-bold text-ink-900 tabular-nums">
               {loading ? '—' : card.val}
             </p>
           </div>
@@ -904,7 +927,7 @@ export function ReportsModule() {
             ].map(([k, v]) => (
               <div key={k} className="rounded-md border border-sage-100 p-3">
                 <dt className="text-xs text-ink-500">{k}</dt>
-                <dd className="mt-1 font-mono text-base font-semibold text-ink-900 tabular-nums">{v}</dd>
+                <dd className="mt-1 text-base font-semibold text-ink-900 tabular-nums">{v}</dd>
               </div>
             ))}
           </dl>

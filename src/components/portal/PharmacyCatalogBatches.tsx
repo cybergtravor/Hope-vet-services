@@ -462,16 +462,16 @@ export function PharmacyCatalogBatches({
                       <td className="px-4 py-3 font-medium text-ink-900">{p.name}</td>
                       <td className="px-4 py-3 font-mono text-ink-600">
                         {p.sku}
-                        {p.barcode ? <span className="block text-[10px] text-ink-400">{p.barcode}</span> : null}
+                        {p.barcode ? <span className="block text-xs text-ink-400">{p.barcode}</span> : null}
                       </td>
                       <td className="px-4 py-3 text-ink-600">{p.category}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(Number(p.costPriceUgx))}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">{formatUgx(Number(p.sellPriceUgx ?? 0))}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">{formatUgx(Number(p.wholesalePriceUgx ?? 0))}</td>
-                      <td className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${p.stockQty <= p.reorderLevel ? 'text-red-700' : 'text-forest-900'}`}>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatUgx(Number(p.costPriceUgx))}</td>
+                      <td className="px-4 py-3 text-right tabular-nums font-semibold">{formatUgx(Number(p.sellPriceUgx ?? 0))}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatUgx(Number(p.wholesalePriceUgx ?? 0))}</td>
+                      <td className={`px-4 py-3 text-right tabular-nums font-semibold ${p.stockQty <= p.reorderLevel ? 'text-red-700' : 'text-forest-900'}`}>
                         {p.stockQty}
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-ink-600">
+                      <td className="px-4 py-3 text-xs text-ink-600">
                         {[
                           p.requiresPrescription ? 'Rx' : 'OTC',
                           p.priceApproved ? 'Public Price' : 'Unapproved',
@@ -503,7 +503,7 @@ export function PharmacyCatalogBatches({
                   <h2 className="font-display text-sm font-bold text-ink-900">
                     Expiry Intelligence &amp; FEFO Value at Risk
                   </h2>
-                  <p className="text-[11px] text-ink-500">
+                  <p className="text-xs text-ink-500">
                     Active batches sorted First-Expiry-First-Out as of {batchIntel.asOf}. Cost at risk (≤60d + expired):{' '}
                     <strong className="font-mono text-ink-900">{formatUgx(batchIntel.totalAtRiskCostUgx)}</strong>
                     {' '}· Retail value: <strong className="font-mono text-ink-900">{formatUgx(batchIntel.totalAtRiskRetailUgx)}</strong>
@@ -519,9 +519,9 @@ export function PharmacyCatalogBatches({
                   { label: '> 90 Days (Healthy)', data: batchIntel.buckets.healthy, cls: 'border-sage-200 bg-white text-forest-900' },
                 ].map((bk) => (
                   <div key={bk.label} className={`rounded-md border p-3 ${bk.cls}`}>
-                    <p className="text-[10px] font-semibold uppercase tracking-wide">{bk.label}</p>
-                    <p className="mt-1 font-mono text-sm font-bold tabular-nums">{formatUgx(bk.data.costValueUgx)}</p>
-                    <p className="text-[10px] opacity-80 tabular-nums">{bk.data.batches} batch(es) · {bk.data.units} units</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide">{bk.label}</p>
+                    <p className="mt-1 text-sm font-bold tabular-nums">{formatUgx(bk.data.costValueUgx)}</p>
+                    <p className="text-xs opacity-80 tabular-nums">{bk.data.batches} batch(es) · {bk.data.units} units</p>
                   </div>
                 ))}
               </div>
@@ -635,9 +635,9 @@ export function PharmacyCatalogBatches({
                       <td className="px-4 py-3 font-medium text-ink-900">{b.productName || `#${b.productId}`}</td>
                       <td className="px-4 py-3 font-mono">{b.batchNumber}</td>
                       <td className="px-4 py-3 text-ink-600">{b.supplierName || '—'}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums">{b.manufacturingDate || '—'}</td>
-                      <td className="px-4 py-3 font-mono tabular-nums">{b.expiryDate}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      <td className="px-4 py-3 tabular-nums">{b.manufacturingDate || '—'}</td>
+                      <td className="px-4 py-3 tabular-nums">{b.expiryDate}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
                         {b.quantityReceived} / <span className="font-semibold">{b.quantityRemaining}</span>
                       </td>
                       <td className="px-4 py-3">{b.location}</td>
@@ -687,7 +687,7 @@ export function PharmacyCatalogBatches({
                       <td className="px-4 py-3">
                         <span className="font-mono font-semibold text-ink-900">RX-{rx.id}</span>
                         {(rx.animalName || rx.ownerName) && (
-                          <div className="text-[11px] text-ink-500">
+                          <div className="text-xs text-ink-500">
                             {rx.animalName || ''}{rx.animalCode ? ` (${rx.animalCode})` : ''}
                             {rx.ownerName ? ` · ${rx.ownerName}` : ''}
                           </div>
@@ -696,7 +696,7 @@ export function PharmacyCatalogBatches({
                       <td className="px-4 py-3 font-medium text-ink-900">
                         {rx.medicationName}
                         {rx.prescribedByName && (
-                          <div className="text-[11px] font-normal text-ink-500">By {rx.prescribedByName}</div>
+                          <div className="text-xs font-normal text-ink-500">By {rx.prescribedByName}</div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-ink-600">
@@ -708,7 +708,7 @@ export function PharmacyCatalogBatches({
                             <span className="text-forest-800 font-medium">
                               Authorised
                               {rx.authorizedByName && (
-                                <span className="block text-[10px] font-normal text-ink-500">{rx.authorizedByName}</span>
+                                <span className="block text-xs font-normal text-ink-500">{rx.authorizedByName}</span>
                               )}
                             </span>
                           ) : (
@@ -721,13 +721,13 @@ export function PharmacyCatalogBatches({
                           <span className="text-ink-500">Not required</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      <td className="px-4 py-3 text-right tabular-nums">
                         {rx.quantity} / {rx.dispensedQty ?? 0}
                       </td>
                       <td className="px-4 py-3 font-mono text-ink-600">
                         {rx.batchNumber ? `${rx.batchNumber} (${rx.expiryDate ?? '—'})` : '—'}
                         {rx.dispensedByName && (
-                          <span className="block font-sans text-[10px] text-ink-500">By {rx.dispensedByName}</span>
+                          <span className="block font-sans text-xs text-ink-500">By {rx.dispensedByName}</span>
                         )}
                       </td>
                       <td className="px-4 py-3 capitalize font-medium text-forest-800">{rx.status}</td>

@@ -188,7 +188,7 @@ function AppContent() {
       />
     );
   } else if (isPortal) {
-    page = <PortalShell onBackToPublic={() => navigate('/')} />;
+    page = <PortalShell />;
   } else {
     page = (
       <SiteLayout currentPath={pathname} isAuthenticated={Boolean(firebaseUser)} settings={settings}>

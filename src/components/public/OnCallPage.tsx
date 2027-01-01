@@ -1,11 +1,10 @@
 /**
  * @fileoverview Urgent On-Call Veterinary Services page (`/on-call`).
- * Highlights direct phone/WhatsApp dispatch lines, lists urgent triage scenarios,
+ * Highlights direct phone/WhatsApp dispatch lines, lists urgent on-call scenarios,
  * supports optional photo attachment upload, and saves requests offline when disconnected.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   ImagePlus,
   MessageCircle,
@@ -25,7 +24,7 @@ import {
 } from '@/src/lib/request-status.ts';
 import { queueOfflineMutation, queuePendingFileUpload } from '@/src/lib/sync-engine.ts';
 import { createMutationId } from '@/src/lib/utils.ts';
-import { Button } from '@/src/components/ui/button.tsx';
+import { Button, buttonVariants } from '@/src/components/ui/button.tsx';
 import { Input, Label, Select, Textarea } from '@/src/components/ui/fields.tsx';
 import { usePageSeo } from '@/src/hooks/usePageSeo.ts';
 
@@ -195,7 +194,7 @@ export function OnCallPage() {
       return;
     }
     if (!notes.trim() || notes.trim().length < 5) {
-      setError('Please briefly describe the problem so our veterinarian can triage effectively.');
+      setError('Please briefly describe the problem so our veterinarian can on-call effectively.');
       return;
     }
 
@@ -342,62 +341,26 @@ export function OnCallPage() {
   return (
     <div>
       {/* Header */}
-      <section className="border-b border-sage-200 bg-forest-900 py-14 text-white lg:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-medium text-gold-100">
-            On-Call Veterinary Services · Abaita Ababiri & Entebbe Area
-          </p>
-          <h1 className="mt-2 max-w-3xl font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Request urgent or on-call veterinary assistance.
+      <section className="bg-forest-900 text-white">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+          <h1 className="max-w-3xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
+            Get urgent help for an animal
           </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-sage-100">
-            When an animal falls suddenly ill, sustains an injury, or experiences a birthing
-            emergency, speak with us directly or send the details below so Mukisa Isa can triage
-            promptly.
+          <p className="mt-3 max-w-2xl text-lg leading-relaxed text-sage-100">
+            Call first if the animal is in danger. If you cannot get through, send the form and we
+            will call you back. The vet is on the way only after we have spoken to you.
           </p>
-
-          <div className="mt-7 flex flex-wrap gap-3">
-            {BUSINESS.phones.map((phoneItem, idx) => (
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            {BUSINESS.phones.map((phoneItem) => (
               <a
                 key={phoneItem.raw}
                 href={phoneItem.href}
-                className={`inline-flex h-11 items-center gap-2 rounded-md px-5 text-sm font-semibold font-mono tabular-nums transition-colors ${
-                  idx === 0
-                    ? 'bg-gold-500 text-white hover:bg-gold-600'
-                    : 'border border-sage-200/40 bg-transparent text-white hover:bg-forest-800'
-                }`}
+                className={buttonVariants({ size: 'lg', className: 'bg-white tabular-nums text-forest-900 hover:bg-sage-100' })}
               >
                 <Phone className="h-4 w-4" aria-hidden="true" />
-                Call {phoneItem.display}
+                {phoneItem.display}
               </a>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Important Dispatch Disclaimer */}
-      <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
-        <div
-          role="note"
-          className="flex items-start gap-3.5 rounded-lg border border-gold-500/60 bg-gold-100/70 p-5 text-ink-900"
-        >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-gold-700" aria-hidden="true" />
-          <div className="text-sm leading-relaxed">
-            <p className="font-semibold">Important notice about online on-call requests</p>
-            <p className="mt-1 text-ink-800">
-              Submitting this online form does <strong>not</strong> automatically mean a
-              veterinarian has accepted the call or is travelling to your location. Your request is
-              only confirmed once you receive a direct phone call or WhatsApp reply from Hope
-              Veterinary Services. For acute emergencies, please call{' '}
-              <a href={BUSINESS.phones[0].href} className="font-mono font-semibold underline tabular-nums">
-                {BUSINESS.phones[0].display}
-              </a>{' '}
-              or{' '}
-              <a href={BUSINESS.phones[1].href} className="font-mono font-semibold underline tabular-nums">
-                {BUSINESS.phones[1].display}
-              </a>{' '}
-              immediately.
-            </p>
           </div>
         </div>
       </section>
@@ -408,7 +371,7 @@ export function OnCallPage() {
           <div className="space-y-6 lg:col-span-4">
             <div className="rounded-lg border border-sage-200 bg-white p-6">
               <h2 className="font-display text-base font-semibold text-ink-900">
-                When to use On-Call Services
+                Call us for
               </h2>
               <ul className="mt-4 space-y-2.5 text-sm text-ink-700">
                 {ON_CALL_SCENARIOS.map((item) => (
@@ -425,10 +388,10 @@ export function OnCallPage() {
 
             <div className="rounded-lg border border-sage-200 bg-white p-6">
               <h2 className="font-display text-base font-semibold text-ink-900">
-                Immediate Telephone & WhatsApp
+                Phone and WhatsApp
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-ink-600">
-                Calling directly allows the fastest assessment of urgency and travel availability.
+                A photo or short video on WhatsApp helps the vet decide what to do.
               </p>
               <div className="mt-4 space-y-3">
                 {BUSINESS.phones.map((phoneItem) => (
@@ -438,7 +401,7 @@ export function OnCallPage() {
                   >
                     <a
                       href={phoneItem.href}
-                      className="font-mono text-sm font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
+                      className="text-sm font-semibold text-forest-900 hover:underline underline-offset-4 tabular-nums"
                     >
                       {phoneItem.display}
                     </a>
@@ -455,20 +418,20 @@ export function OnCallPage() {
                 ))}
               </div>
               <p className="mt-4 text-xs text-ink-500">
-                Never administer prescription medicines or attempt invasive procedures while
-                waiting for veterinary guidance.
+                Do not give prescription medicines or try to treat deep wounds yourself while you wait.
               </p>
             </div>
 
             {/* Lookup by Reference */}
             <div className="rounded-lg border border-sage-200 bg-white p-6">
               <h2 className="font-display text-base font-semibold text-ink-900">
-                Check On-Call Status
+                Check a request
               </h2>
               <form onSubmit={(e) => void handleLookup(e)} className="mt-3 space-y-2.5">
                 <Input
                   value={lookupRef}
                   onChange={(e) => setLookupRef(e.target.value)}
+                  aria-label="Request reference"
                   placeholder="Reference e.g. HVS-OC-…"
                   className="font-mono text-xs uppercase"
                   required
@@ -477,12 +440,13 @@ export function OnCallPage() {
                   type="tel"
                   value={lookupPhone}
                   onChange={(e) => setLookupPhone(e.target.value)}
+                  aria-label="Phone number used for the request"
                   placeholder="Phone number used"
                   required
                 />
                 <Button type="submit" variant="outline" size="sm" className="w-full" disabled={lookupLoading || !isOnline}>
                   <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                  {lookupLoading ? 'Checking…' : 'Check Status'}
+                  {lookupLoading ? 'Checking…' : 'Check'}
                 </Button>
               </form>
               {lookupError && <p className="mt-2.5 text-xs text-red-700">{lookupError}</p>}
@@ -497,7 +461,7 @@ export function OnCallPage() {
                   <div className="mt-3 space-y-1.5 border-t border-sage-100 pt-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-semibold text-ink-900">{lookupResult.bookingRef}</span>
-                      <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                      <span className={`inline-flex rounded border px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}>
                         {badge.label}
                       </span>
                     </div>
@@ -521,7 +485,7 @@ export function OnCallPage() {
             {localRequests.length > 0 && (
               <div className="rounded-lg border border-sage-200 bg-white p-6">
                 <h2 className="font-display text-base font-semibold text-ink-900">
-                  Saved on This Device
+                  Sent from this device
                 </h2>
                 <ul className="mt-3 divide-y divide-sage-100 text-xs">
                   {localRequests.map((rec) => {
@@ -537,10 +501,10 @@ export function OnCallPage() {
                     return (
                       <li key={rec.clientMutationId} className="py-2.5 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold ${getUrgencyBadgeClass(String(d['urgency'] ?? 'routine'))}`}>
+                          <span className={`inline-flex rounded border px-1.5 py-0.5 text-xs font-semibold ${getUrgencyBadgeClass(String(d['urgency'] ?? 'routine'))}`}>
                             {formatUrgencyLabel(String(d['urgency'] ?? 'routine'))}
                           </span>
-                          <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                          <span className={`inline-flex rounded border px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}>
                             {badge.label}
                           </span>
                         </div>
@@ -548,7 +512,7 @@ export function OnCallPage() {
                           {d['animalName'] ? `${String(d['animalName'])} · ` : ''}
                           {String(d['animalType'] ?? '')} ({String(d['animalCount'] ?? 1)})
                         </p>
-                        {ref && <p className="font-mono text-[11px] text-forest-900">Ref: {ref}</p>}
+                        {ref && <p className="font-mono text-xs text-forest-900">Ref: {ref}</p>}
                       </li>
                     );
                   })}
@@ -563,16 +527,16 @@ export function OnCallPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-xl font-bold tracking-tight text-ink-900">
-                    On-Call Assistance Request Form
+                    Send a request
                   </h2>
                   <p className="mt-1 text-sm text-ink-600">
-                    Provide accurate location landmarks and animal details to speed up confirmation.
+                    Give a landmark we can find and describe what you see.
                   </p>
                 </div>
                 {!isOnline && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800">
                     <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    Offline request queueing active
+                    Offline. Your request will wait on this phone.
                   </span>
                 )}
               </div>
@@ -596,7 +560,7 @@ export function OnCallPage() {
                           {badge.label}
                         </span>
                         {bookingRef && (
-                          <span className="font-mono text-xs font-bold tabular-nums">
+                          <span className="text-xs font-bold tabular-nums">
                             Ref: {bookingRef}
                           </span>
                         )}
@@ -607,13 +571,12 @@ export function OnCallPage() {
                         </p>
                       )}
                       <p className="text-ink-700">
-                        Reminder: Submitting this request does <strong>not</strong> confirm a
-                        veterinarian is dispatched or travelling to you yet. If urgent, please call{' '}
-                        <a href={BUSINESS.phones[0].href} className="font-mono font-semibold underline tabular-nums">
+                        The vet is not on the way until we have called you. If it is urgent, call{' '}
+                        <a href={BUSINESS.phones[0].href} className="font-semibold underline tabular-nums">
                           {BUSINESS.phones[0].display}
                         </a>{' '}
                         or{' '}
-                        <a href={BUSINESS.phones[1].href} className="font-mono font-semibold underline tabular-nums">
+                        <a href={BUSINESS.phones[1].href} className="font-semibold underline tabular-nums">
                           {BUSINESS.phones[1].display}
                         </a>{' '}
                         now.
@@ -704,7 +667,7 @@ export function OnCallPage() {
                       value={animalCount}
                       onChange={(e) => setAnimalCount(e.target.value)}
                       required
-                      className="font-mono tabular-nums"
+                      className="tabular-nums"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -820,14 +783,14 @@ export function OnCallPage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-sage-100 pt-5">
                   <p className="text-xs text-ink-500 max-w-md">
-                    Not automatically dispatched. Our team will contact you to confirm availability.
+                    We will call to agree when the vet can come.
                   </p>
                   <Button type="submit" variant="gold" size="lg" disabled={submitting}>
                     {submitting
-                      ? 'Submitting…'
+                      ? 'Sending…'
                       : isOnline
-                        ? 'Submit On-Call Request'
-                        : 'Save On-Call Request Offline'}
+                        ? 'Send request'
+                        : 'Save request on this phone'}
                   </Button>
                 </div>
               </form>

@@ -371,9 +371,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const refreshProfile = async () => {
+    // Read the live session: straight after sign-up this component has not re-rendered yet.
     // A confirmed email shows up only in a newly issued token.
-    if (needsEmailVerification) await firebaseUser?.getIdToken(true);
-    await loadProfile(firebaseUser, false);
+    if (needsEmailVerification) await auth.currentUser?.getIdToken(true);
+    await loadProfile(auth.currentUser, false);
   };
 
   const isStaff = profile

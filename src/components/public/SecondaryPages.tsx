@@ -65,57 +65,99 @@ export function AboutPage() {
   );
 }
 
+function Policy({ title, intro, sections }: { title: string; intro: string; sections: [string, string[]][] }) {
+  return (
+    <>
+      <PageHeader title={title} description={intro} />
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <div className="max-w-2xl space-y-10">
+          {sections.map(([heading, paragraphs]) => (
+            <section key={heading}>
+              <h2 className="font-display text-xl font-semibold text-ink-900">{heading}</h2>
+              {paragraphs.map((text) => (
+                <p key={text} className="mt-3 text-base leading-relaxed text-ink-700">
+                  {text}
+                </p>
+              ))}
+            </section>
+          ))}
+          <p className="text-base text-ink-700">
+            Questions? Call{' '}
+            <a href={BUSINESS.phones[0].href} className="font-semibold tabular-nums text-forest-800 underline underline-offset-4">
+              {BUSINESS.phones[0].display}
+            </a>{' '}
+            or{' '}
+            <Link to="/contact" className="font-semibold text-forest-800 underline underline-offset-4">
+              send us a message
+            </Link>
+            .
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function PrivacyPage() {
   usePageSeo({
-    title: 'Privacy Policy | Hope Veterinary Services',
-    description:
-      'How Hope Veterinary Services collects, uses, and protects client and animal health information submitted through our platform.',
+    title: 'Privacy | Hope Veterinary Services',
+    description: 'What Hope Veterinary Services keeps about you and your animals, why, and who can see it.',
     path: '/privacy',
   });
-
   return (
-    <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 lg:py-20 space-y-6">
-      <h1 className="font-display text-3xl font-bold text-ink-900">Privacy Policy</h1>
-      <p className="text-sm leading-relaxed text-ink-700">
-        Hope Veterinary Services collects only the personal and animal health information you
-        voluntarily submit when booking a consultation, requesting a farm visit, or using our
-        authenticated client portal.
-      </p>
-      <p className="text-sm leading-relaxed text-ink-700">
-        Submitted contact details (such as your name, phone number, and location) are used
-        exclusively to coordinate veterinary services, respond to supply enquiries, and maintain
-        accurate animal care records.
-      </p>
-      <p className="text-sm leading-relaxed text-ink-700">
-        When you use the site offline, request records are temporarily stored in your device
-        browser storage until connectivity is restored and they synchronise securely with the
-        clinic database.
-      </p>
-    </div>
+    <Policy
+      title="Privacy"
+      intro="What we keep about you and your animals, why we keep it, and who can see it."
+      sections={[
+        ['What we keep', [
+          'When you book, send a request or create an account, we keep your name, phone number, location and email if you give one, and what you tell us about your animals, including photos.',
+          'When we treat an animal, we keep its medical record, along with your bills and payments.',
+        ]],
+        ['Why we keep it', [
+          'We use it to arrange visits, treat your animals safely, remind you when a vaccination is due and keep proper accounts. We do not sell it.',
+        ]],
+        ['Who can see it', [
+          'Clinic staff see what their job requires. Signed-in clients see only their own animals, visits and bills.',
+          'Sign-in is handled by Google Firebase. Messages may go through an email, SMS or WhatsApp provider. Those services receive only what they need to do that.',
+        ]],
+        ['What stays on your phone', [
+          'The website saves some information on your phone so that it works without internet. Requests you make offline wait there until they can be sent. Sign out when you use a shared phone.',
+        ]],
+        ['Seeing, correcting or removing it', [
+          'You can change your contact details in your account. Call us to see what we hold, to correct it or to ask us to remove it. We may have to keep medical and payment records.',
+        ]],
+      ]}
+    />
   );
 }
 
 export function TermsPage() {
   usePageSeo({
-    title: 'Terms & Conditions | Hope Veterinary Services',
-    description:
-      'Terms and conditions governing the use of Hope Veterinary Services website, booking requests, and veterinary information.',
+    title: 'Terms | Hope Veterinary Services',
+    description: 'Terms for using the Hope Veterinary Services website, bookings and client accounts.',
     path: '/terms',
   });
-
   return (
-    <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 lg:py-20 space-y-6">
-      <h1 className="font-display text-3xl font-bold text-ink-900">Terms & Conditions</h1>
-      <p className="text-sm leading-relaxed text-ink-700">
-        Information published on the Hope Veterinary Services website is intended for general
-        guidance and service booking. It does not replace direct physical examination by a
-        veterinary practitioner.
-      </p>
-      <p className="text-sm leading-relaxed text-ink-700">
-        Appointment and farm-visit requests submitted online are confirmed directly by phone or
-        WhatsApp. Prescription veterinary medicines are dispensed subject to appropriate clinical
-        guidance and availability.
-      </p>
-    </div>
+    <Policy
+      title="Terms of use"
+      intro="The rules for using this website, booking visits and holding a client account."
+      sections={[
+        ['Bookings and requests', [
+          'A booking or on-call request is confirmed only when the clinic tells you so. In an emergency, call us. Do not wait for a reply on the website.',
+        ]],
+        ['Advice on this website', [
+          'Articles here are general guidance. They do not replace an examination by a vet.',
+        ]],
+        ['Medicines', [
+          'Some medicines need a vet’s prescription, and we will not supply them without one. Follow the dose and the withdrawal period you are given before you use or sell milk, meat or eggs.',
+        ]],
+        ['Your account', [
+          'The clinic checks and approves each account, and may suspend one that is misused. Give correct details and keep your password to yourself.',
+        ]],
+        ['Prices and payment', [
+          'Prices and stock on the website can change. The clinic confirms the price before you pay, and your receipt is the record of payment.',
+        ]],
+      ]}
+    />
   );
 }

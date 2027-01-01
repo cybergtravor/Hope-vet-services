@@ -134,7 +134,7 @@ function StatusBadge({ status }: { status?: CustomerApprovalStatus }) {
   const meta = STATUS_META[key];
   const Icon = meta.icon;
   return (
-    <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+    <span className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
       <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       {meta.label}
     </span>
@@ -412,7 +412,7 @@ export function CustomerApprovalsManager({
               >
                 <span>{t.label}</span>
                 <span
-                  className={`font-mono text-[11px] tabular-nums ${
+                  className={`text-xs tabular-nums ${
                     active ? 'text-gold-100' : 'text-ink-400'
                   }`}
                 >
@@ -469,13 +469,13 @@ export function CustomerApprovalsManager({
                           <p className="font-semibold text-sm text-ink-900 truncate">
                             {item.fullName}
                           </p>
-                          <p className="text-xs font-mono text-ink-500 tabular-nums truncate">
+                          <p className="text-xs text-ink-500 tabular-nums truncate">
                             {item.phone || 'No phone provided'}
                           </p>
                         </div>
                         <StatusBadge status={item.approvalStatus} />
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-500">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
                         <span className="truncate">{item.location || 'Location pending'}</span>
                         <span>· {formatSourceLabel(item.registrationSource)}</span>
                         {item.contactVerified && (
@@ -486,7 +486,7 @@ export function CustomerApprovalsManager({
                         )}
                       </div>
                       {item.createdAt && (
-                        <p className="text-[10px] text-ink-400">
+                        <p className="text-xs text-ink-400">
                           Submitted {formatDateTime(item.createdAt)}
                         </p>
                       )}
@@ -531,7 +531,7 @@ export function CustomerApprovalsManager({
                     {detailAnimalCount} linked animal(s)
                   </p>
                   {detailCustomer.userId === null && (
-                    <p className="mt-1.5 inline-flex items-center gap-1 rounded border border-gold-300 bg-gold-50 px-2 py-0.5 text-[11px] font-medium text-gold-800">
+                    <p className="mt-1.5 inline-flex items-center gap-1 rounded border border-gold-300 bg-gold-50 px-2 py-0.5 text-xs font-medium text-gold-800">
                       Offline application — no online login linked yet
                     </p>
                   )}
@@ -564,7 +564,7 @@ export function CustomerApprovalsManager({
               {/* Contact & Consent Grid */}
               <div className="grid gap-4 text-xs sm:grid-cols-2">
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Primary Contact
                   </p>
                   <p className="font-mono font-semibold text-ink-900">
@@ -580,7 +580,7 @@ export function CustomerApprovalsManager({
                 </div>
 
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Address & Alternative Contact
                   </p>
                   <p className="text-ink-900 font-medium">
@@ -593,7 +593,7 @@ export function CustomerApprovalsManager({
                 </div>
 
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Policy Acceptance
                   </p>
                   <p className="text-ink-700">
@@ -605,7 +605,7 @@ export function CustomerApprovalsManager({
                 </div>
 
                 <div className="rounded-lg border border-sage-100 bg-sage-50/50 p-3 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                     Verification & Review
                   </p>
                   <p className="text-ink-800 font-medium">
@@ -779,11 +779,11 @@ export function CustomerApprovalsManager({
                               ? ` (${h.previousStatus.replace(/_/g, ' ')} → ${h.newStatus.replace(/_/g, ' ')})`
                               : ''}
                           </span>
-                          <span className="font-mono text-[11px] text-ink-400">
+                          <span className="font-mono text-xs text-ink-400">
                             {formatDateTime(h.createdAt)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-ink-600">
+                        <p className="text-xs text-ink-600">
                           By <span className="font-medium">{h.actorName}</span> ({h.actorRole})
                         </p>
                         {h.reason && (

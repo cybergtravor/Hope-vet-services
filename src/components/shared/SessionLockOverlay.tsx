@@ -130,7 +130,7 @@ export function SessionLockOverlay({
           </form>
         ) : !sessionExpired && !hasPin ? (
           <div className="space-y-3">
-            <p className="rounded-md border border-sage-200 bg-sage-50 px-3 py-2 text-[11px] text-ink-600">
+            <p className="rounded-md border border-sage-200 bg-sage-50 px-3 py-2 text-xs text-ink-600">
               Tip: You can configure a private Quick-Unlock PIN in <strong>Offline Sync → Security</strong> for faster offline unlocks on this device.
             </p>
             <Button type="button" className="w-full" onClick={() => void onUnlock()}>
@@ -147,7 +147,7 @@ export function SessionLockOverlay({
         )}
 
         <div className="border-t border-sage-100 pt-3 flex items-center justify-between">
-          <span className="text-[11px] text-ink-500">
+          <span className="text-xs text-ink-500">
             {isOnline ? 'Online' : 'Offline mode'}
           </span>
           <button

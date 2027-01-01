@@ -113,7 +113,7 @@ export function ClinicalDocumentModal({
                 {BUSINESS.name}
               </h1>
               <p className="text-xs text-ink-700">{BUSINESS.location}</p>
-              <p className="text-xs font-mono text-ink-700 tabular-nums">
+              <p className="text-xs text-ink-700 tabular-nums">
                 Tel: {BUSINESS.phones.map((p) => p.display).join(' / ')}
               </p>
               <p className="text-xs text-ink-600">
@@ -128,7 +128,7 @@ export function ClinicalDocumentModal({
                   className="h-20 w-20 rounded border border-sage-200 p-1"
                 />
               )}
-              <span className="font-mono text-[11px] font-semibold text-forest-900 tabular-nums">
+              <span className="text-xs font-semibold text-forest-900 tabular-nums">
                 {animal.animalCode || `ID #${animal.id}`}
               </span>
             </div>
@@ -169,7 +169,7 @@ export function ClinicalDocumentModal({
             </div>
             <div>
               <p className="text-ink-500">Owner Contact</p>
-              <p className="font-mono font-semibold text-ink-900 tabular-nums">
+              <p className="font-semibold text-ink-900 tabular-nums">
                 {ownerPhone || animal.customerPhone || '—'}
               </p>
             </div>
@@ -236,7 +236,7 @@ export function ClinicalDocumentModal({
                         </div>
                         {c.symptoms && <p><strong>Symptoms:</strong> {c.symptoms}</p>}
                         {(c.temperatureC || c.pulseBpm || c.respiratoryRateRpm || c.weightKg) && (
-                          <p className="font-mono text-[11px] text-ink-600">
+                          <p className="font-mono text-xs text-ink-600">
                             Vitals:{' '}
                             {[c.temperatureC && `Temp ${c.temperatureC}°C`, c.pulseBpm && `Pulse ${c.pulseBpm} bpm`, c.respiratoryRateRpm && `Resp ${c.respiratoryRateRpm} rpm`, c.weightKg && `Weight ${c.weightKg} kg`]
                               .filter(Boolean)
@@ -247,7 +247,7 @@ export function ClinicalDocumentModal({
                         {c.diagnosis && <p><strong>Diagnosis:</strong> {c.diagnosis}</p>}
                         {c.treatmentPlan && <p><strong>Treatment:</strong> {c.treatmentPlan}</p>}
                         {(c.signedByName || c.attendingVetName) && (
-                          <p className="text-[11px] text-ink-500">Veterinarian: {c.signedByName || c.attendingVetName}</p>
+                          <p className="text-xs text-ink-500">Veterinarian: {c.signedByName || c.attendingVetName}</p>
                         )}
                       </div>
                     ))}
@@ -260,7 +260,7 @@ export function ClinicalDocumentModal({
                   <h3 className="font-display text-sm font-bold text-forest-900 border-b border-sage-200 pb-1">
                     Prescriptions ({profileBundle.prescriptions.length})
                   </h3>
-                  <table className="mt-2 w-full border border-sage-200 text-left text-[11px]">
+                  <table className="mt-2 w-full border border-sage-200 text-left text-xs">
                     <thead className="bg-sage-50">
                       <tr>
                         <th className="p-2">Date</th>
@@ -295,7 +295,7 @@ export function ClinicalDocumentModal({
                   {profileBundle.vaccinations.length === 0 ? (
                     <p className="mt-1.5 text-ink-500">None recorded.</p>
                   ) : (
-                    <ul className="mt-1.5 space-y-1 text-[11px]">
+                    <ul className="mt-1.5 space-y-1 text-xs">
                       {profileBundle.vaccinations.slice(0, 8).map((v) => (
                         <li key={v.id}>
                           <span className="font-mono">{v.dateAdministered}</span> — <strong>{v.vaccineName}</strong>
@@ -312,7 +312,7 @@ export function ClinicalDocumentModal({
                   {profileBundle.dewormings.length === 0 ? (
                     <p className="mt-1.5 text-ink-500">None recorded.</p>
                   ) : (
-                    <ul className="mt-1.5 space-y-1 text-[11px]">
+                    <ul className="mt-1.5 space-y-1 text-xs">
                       {profileBundle.dewormings.slice(0, 8).map((d) => (
                         <li key={d.id}>
                           <span className="font-mono">{d.dateAdministered}</span> — <strong>{d.productName}</strong>
@@ -330,7 +330,7 @@ export function ClinicalDocumentModal({
                     <h3 className="font-display text-sm font-bold text-forest-900 border-b border-sage-200 pb-1">
                       Laboratory Results ({profileBundle.labOrders.length})
                     </h3>
-                    <ul className="mt-1.5 space-y-1 text-[11px]">
+                    <ul className="mt-1.5 space-y-1 text-xs">
                       {profileBundle.labOrders.slice(0, 8).map((l) => (
                         <li key={l.id}>
                           <strong>{l.testType}</strong> ({l.orderedDate}): {l.resultSummary || l.status}
@@ -342,7 +342,7 @@ export function ClinicalDocumentModal({
                     <h3 className="font-display text-sm font-bold text-forest-900 border-b border-sage-200 pb-1">
                       Surgeries ({profileBundle.surgeries.length})
                     </h3>
-                    <ul className="mt-1.5 space-y-1 text-[11px]">
+                    <ul className="mt-1.5 space-y-1 text-xs">
                       {profileBundle.surgeries.slice(0, 8).map((s) => (
                         <li key={s.id}>
                           <span className="font-mono">{s.surgeryDate}</span> — <strong>{s.procedureName}</strong> ({s.status})
@@ -374,10 +374,10 @@ export function ClinicalDocumentModal({
               {consultation.symptoms && <p><strong>Symptoms:</strong> {consultation.symptoms}</p>}
               {consultation.medicalHistory && <p><strong>Medical History:</strong> {consultation.medicalHistory}</p>}
               <div className="grid grid-cols-2 gap-3 rounded border border-sage-200 p-3 sm:grid-cols-4">
-                <div><span className="text-ink-500">Temp (°C)</span><p className="font-mono font-semibold tabular-nums">{consultation.temperatureC || '—'}</p></div>
-                <div><span className="text-ink-500">Pulse (bpm)</span><p className="font-mono font-semibold tabular-nums">{consultation.pulseBpm || '—'}</p></div>
-                <div><span className="text-ink-500">Resp. (rpm)</span><p className="font-mono font-semibold tabular-nums">{consultation.respiratoryRateRpm || '—'}</p></div>
-                <div><span className="text-ink-500">Weight (kg)</span><p className="font-mono font-semibold tabular-nums">{consultation.weightKg || '—'}</p></div>
+                <div><span className="text-ink-500">Temp (°C)</span><p className="font-semibold tabular-nums">{consultation.temperatureC || '—'}</p></div>
+                <div><span className="text-ink-500">Pulse (bpm)</span><p className="font-semibold tabular-nums">{consultation.pulseBpm || '—'}</p></div>
+                <div><span className="text-ink-500">Resp. (rpm)</span><p className="font-semibold tabular-nums">{consultation.respiratoryRateRpm || '—'}</p></div>
+                <div><span className="text-ink-500">Weight (kg)</span><p className="font-semibold tabular-nums">{consultation.weightKg || '—'}</p></div>
               </div>
               {consultation.clinicalFindings && <p><strong>Clinical Examination Findings:</strong> {consultation.clinicalFindings}</p>}
               {consultation.otherObservations && <p><strong>Clinical Observations:</strong> {consultation.otherObservations}</p>}
@@ -388,7 +388,7 @@ export function ClinicalDocumentModal({
               )}
               {consultation.doctorNotes && <p><strong>Veterinary Notes:</strong> {consultation.doctorNotes}</p>}
               {consultation.signedAt && (
-                <p className="text-[11px] text-forest-800">
+                <p className="text-xs text-forest-800">
                   Signed by {consultation.signedByName || BUSINESS.doctor.name} on{' '}
                   {new Date(consultation.signedAt).toLocaleString('en-UG')}.
                 </p>
@@ -404,7 +404,7 @@ export function ClinicalDocumentModal({
                     Rx #{prescription.id}: {prescription.medicationName}
                     {prescription.strength ? ` (${prescription.strength})` : ''}
                   </p>
-                  <span className="font-mono text-[11px] text-ink-600">
+                  <span className="font-mono text-xs text-ink-600">
                     Rx Date: {prescription.prescriptionDate || prescription.createdAt.slice(0, 10)}
                   </span>
                 </div>
@@ -434,7 +434,7 @@ export function ClinicalDocumentModal({
                   <p className="pt-1"><strong>Special Instructions:</strong> {prescription.instructions}</p>
                 )}
                 {prescription.dispensedAt && (
-                  <p className="rounded bg-sage-50 p-2 text-[11px] text-ink-700">
+                  <p className="rounded bg-sage-50 p-2 text-xs text-ink-700">
                     <strong>Dispensed:</strong> {new Date(prescription.dispensedAt).toLocaleString('en-UG')}
                     {prescription.dispensedByName ? ` by ${prescription.dispensedByName}` : ''}
                     {prescription.batchNumber ? ` · Batch ${prescription.batchNumber}` : ''}
@@ -447,7 +447,7 @@ export function ClinicalDocumentModal({
                   </p>
                 )}
               </div>
-              <p className="text-[11px] text-ink-500">
+              <p className="text-xs text-ink-500">
                 Administer only as directed by an authorised veterinary professional. Store securely away from children and livestock feeds.
               </p>
             </div>
@@ -496,7 +496,7 @@ export function ClinicalDocumentModal({
                 {profileBundle.prescriptions.length === 0 ? (
                   <p className="mt-1.5 text-ink-500">No prescriptions recorded.</p>
                 ) : (
-                  <table className="mt-2 w-full border border-sage-200 text-left text-[11px]">
+                  <table className="mt-2 w-full border border-sage-200 text-left text-xs">
                     <thead className="bg-sage-50">
                       <tr>
                         <th className="p-2">Date</th>
@@ -530,7 +530,7 @@ export function ClinicalDocumentModal({
                   <h3 className="font-display text-sm font-bold text-forest-900 border-b border-sage-200 pb-1">
                     Scheduled Follow-up Visits
                   </h3>
-                  <ul className="mt-1.5 space-y-1 text-[11px]">
+                  <ul className="mt-1.5 space-y-1 text-xs">
                     {profileBundle.followUpVisits
                       .filter((f) => f.status === 'scheduled')
                       .map((f) => (
@@ -580,9 +580,9 @@ export function ClinicalDocumentModal({
                   vaccination?.administeredByName ||
                   BUSINESS.doctor.name}
               </p>
-              <p className="text-[11px] text-ink-500">{BUSINESS.name}</p>
+              <p className="text-xs text-ink-500">{BUSINESS.name}</p>
             </div>
-            <div className="flex flex-col justify-end text-right text-[11px] text-ink-500">
+            <div className="flex flex-col justify-end text-right text-xs text-ink-500">
               <p>Keep this record for follow-up clinic visits.</p>
               <p>On-call &amp; emergencies: {BUSINESS.phones[0].display}</p>
             </div>

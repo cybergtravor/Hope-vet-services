@@ -349,20 +349,20 @@ export function FollowUpsRemindersPanel({
         <div className="space-y-4">
           <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-red-200 bg-red-50/70 p-4">
-              <p className="text-[11px] font-medium text-red-800">Overdue</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-red-900 tabular-nums">{remSummary.overdue}</p>
+              <p className="text-xs font-medium text-red-800">Overdue</p>
+              <p className="mt-1 text-2xl font-bold text-red-900 tabular-nums">{remSummary.overdue}</p>
             </div>
             <div className="rounded-lg border border-gold-300 bg-gold-50/70 p-4">
-              <p className="text-[11px] font-medium text-gold-900">Due within 7 days</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-gold-900 tabular-nums">{remSummary.dueSoon}</p>
+              <p className="text-xs font-medium text-gold-900">Due within 7 days</p>
+              <p className="mt-1 text-2xl font-bold text-gold-900 tabular-nums">{remSummary.dueSoon}</p>
             </div>
             <div className="rounded-lg border border-sage-200 bg-white p-4">
-              <p className="text-[11px] font-medium text-ink-500">Total in Window</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-ink-900 tabular-nums">{remSummary.total}</p>
+              <p className="text-xs font-medium text-ink-500">Total in Window</p>
+              <p className="mt-1 text-2xl font-bold text-ink-900 tabular-nums">{remSummary.total}</p>
             </div>
             <div className="rounded-lg border border-sage-200 bg-sage-50/70 p-4">
-              <p className="text-[11px] font-medium text-forest-900">Already Notified</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-forest-900 tabular-nums">{remSummary.dispatched}</p>
+              <p className="text-xs font-medium text-forest-900">Already Notified</p>
+              <p className="mt-1 text-2xl font-bold text-forest-900 tabular-nums">{remSummary.dispatched}</p>
             </div>
           </div>
 
@@ -421,7 +421,7 @@ export function FollowUpsRemindersPanel({
                       <tr key={r.dedupeKey} className={r.isOverdue ? 'bg-red-50/40' : ''}>
                         <td className="px-4 py-3 font-mono whitespace-nowrap">
                           <span className={r.isOverdue ? 'font-bold text-red-800' : 'text-ink-800'}>{r.dueDate}</span>
-                          <span className={`block text-[10px] ${r.isOverdue ? 'text-red-700' : 'text-ink-500'}`}>
+                          <span className={`block text-xs ${r.isOverdue ? 'text-red-700' : 'text-ink-500'}`}>
                             {r.isOverdue ? `${Math.abs(r.daysUntilDue)}d overdue` : r.daysUntilDue === 0 ? 'Today' : `In ${r.daysUntilDue}d`}
                           </span>
                         </td>
@@ -433,14 +433,14 @@ export function FollowUpsRemindersPanel({
                           >
                             {r.animalName}
                           </button>
-                          <div className="font-mono text-[10px] text-ink-500">{r.animalCode} · {r.species}</div>
+                          <div className="font-mono text-xs text-ink-500">{r.animalCode} · {r.species}</div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-medium text-ink-900">{r.customerName}</div>
-                          <div className="font-mono text-[10px] text-ink-500">{r.customerPhone || '—'}</div>
+                          <div className="font-mono text-xs text-ink-500">{r.customerPhone || '—'}</div>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="capitalize font-semibold text-[10px] text-forest-800">{r.reminderType.replace('_', ' ')}</span>
+                          <span className="capitalize font-semibold text-xs text-forest-800">{r.reminderType.replace('_', ' ')}</span>
                           <div className="text-ink-700">{r.label}</div>
                         </td>
                         <td className="px-4 py-3">
@@ -459,7 +459,7 @@ export function FollowUpsRemindersPanel({
                               href={waHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex h-7 items-center gap-1 rounded-md border border-sage-300 bg-white px-2.5 text-[11px] font-medium text-forest-900 hover:bg-sage-50"
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-sage-300 bg-white px-2.5 text-xs font-medium text-forest-900 hover:bg-sage-50"
                             >
                               <MessageCircle className="h-3 w-3" aria-hidden="true" />
                               WhatsApp
@@ -579,15 +579,15 @@ export function FollowUpsRemindersPanel({
                       <tr key={f.id ?? f.clientMutationId} className={f.isOverdue ? 'bg-red-50/40' : ''}>
                         <td className="px-4 py-3 font-mono whitespace-nowrap">
                           <span className={f.isOverdue ? 'font-bold text-red-800' : 'text-ink-800'}>{f.dueDate}</span>
-                          {f.syncState === 'pending' && <span className="block text-[10px] text-gold-700 font-sans">Pending sync</span>}
+                          {f.syncState === 'pending' && <span className="block text-xs text-gold-700 font-sans">Pending sync</span>}
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-semibold text-ink-900">{f.animalName || `Patient #${f.animalId}`}</div>
-                          <div className="text-[11px] text-ink-500">{f.customerName || '—'}{f.customerPhone ? ` · ${f.customerPhone}` : ''}</div>
+                          <div className="text-xs text-ink-500">{f.customerName || '—'}{f.customerPhone ? ` · ${f.customerPhone}` : ''}</div>
                         </td>
                         <td className="px-4 py-3 text-ink-700">
                           {f.reason}
-                          {f.notes && <div className="text-[11px] text-ink-500">{f.notes}</div>}
+                          {f.notes && <div className="text-xs text-ink-500">{f.notes}</div>}
                         </td>
                         <td className="px-4 py-3 text-ink-600">
                           {f.contactOutcome ? (
@@ -605,7 +605,7 @@ export function FollowUpsRemindersPanel({
                               href={waHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex h-7 items-center gap-1 rounded-md border border-sage-300 bg-white px-2 text-[11px] font-medium text-forest-900 hover:bg-sage-50"
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-sage-300 bg-white px-2 text-xs font-medium text-forest-900 hover:bg-sage-50"
                             >
                               <MessageCircle className="h-3 w-3" aria-hidden="true" />
                             </a>
@@ -613,7 +613,7 @@ export function FollowUpsRemindersPanel({
                           {f.customerPhone && (
                             <a
                               href={`tel:${f.customerPhone}`}
-                              className="inline-flex h-7 items-center gap-1 rounded-md border border-sage-300 bg-white px-2 text-[11px] font-medium text-forest-900 hover:bg-sage-50"
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-sage-300 bg-white px-2 text-xs font-medium text-forest-900 hover:bg-sage-50"
                               aria-label={`Call ${f.customerName || 'client'}`}
                             >
                               <Phone className="h-3 w-3" aria-hidden="true" />

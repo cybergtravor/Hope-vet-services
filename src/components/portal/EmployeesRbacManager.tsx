@@ -445,13 +445,13 @@ export function EmployeesRbacManager({
                         <p className="font-medium text-ink-900">
                           {member.fullName || 'Unnamed user'}
                           {member.uid.startsWith('pending:') ? (
-                            <span className="ml-2 text-[10px] font-semibold text-gold-700">
+                            <span className="ml-2 text-xs font-semibold text-gold-700">
                               Awaiting first sign-in
                             </span>
                           ) : null}
                         </p>
                         <p className="text-ink-500">{member.email}</p>
-                        {member.jobTitle && <p className="text-[11px] text-ink-400">{member.jobTitle}</p>}
+                        {member.jobTitle && <p className="text-xs text-ink-400">{member.jobTitle}</p>}
                       </td>
                       <td className="px-5 py-3">
                         {canManageEmployees ? (
@@ -482,7 +482,7 @@ export function EmployeesRbacManager({
                           {member.isActive ? 'Active' : 'Deactivated'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-ink-500 tabular-nums">
+                      <td className="px-5 py-3 text-ink-500 tabular-nums">
                         {member.lastLoginAt
                           ? new Date(member.lastLoginAt).toLocaleString()
                           : 'Never'}
@@ -529,9 +529,9 @@ export function EmployeesRbacManager({
                 >
                   <div>
                     <p className="font-semibold text-ink-900">{r.name}</p>
-                    <p className="mt-0.5 text-[11px] text-ink-500 line-clamp-2">{r.description}</p>
+                    <p className="mt-0.5 text-xs text-ink-500 line-clamp-2">{r.description}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-ink-500 shrink-0 tabular-nums">
+                  <span className="text-xs text-ink-500 shrink-0 tabular-nums">
                     {r.slug === 'admin' ? 'All' : r.permissions.length}
                   </span>
                 </button>
@@ -708,12 +708,12 @@ export function EmployeesRbacManager({
                         <p className="font-medium text-ink-900">
                           {dev.deviceLabel}
                           {dev.deviceId === currentDeviceId ? (
-                            <span className="ml-2 text-[10px] font-semibold text-forest-800">
+                            <span className="ml-2 text-xs font-semibold text-forest-800">
                               This device
                             </span>
                           ) : null}
                         </p>
-                        <p className="font-mono text-[11px] text-ink-500">{dev.deviceId}</p>
+                        <p className="font-mono text-xs text-ink-500">{dev.deviceId}</p>
                       </td>
                       <td className="px-5 py-3 text-ink-700">{dev.userEmail || dev.userName}</td>
                       <td className="px-5 py-3">
@@ -729,7 +729,7 @@ export function EmployeesRbacManager({
                           {dev.isBlocked ? 'Blocked' : dev.isTrusted ? 'Trusted' : 'Standard'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-ink-500 tabular-nums">
+                      <td className="px-5 py-3 text-ink-500 tabular-nums">
                         {new Date(dev.lastSeenAt).toLocaleString()}
                       </td>
                       <td className="px-5 py-3 text-right space-x-2">
@@ -804,7 +804,7 @@ export function EmployeesRbacManager({
                           {s.isRevoked ? 'Revoked' : 'Active'}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-ink-500 tabular-nums">
+                      <td className="px-5 py-3 text-ink-500 tabular-nums">
                         {new Date(s.lastSeenAt).toLocaleString()}
                       </td>
                       <td className="px-5 py-3 text-right">

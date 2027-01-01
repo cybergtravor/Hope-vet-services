@@ -335,7 +335,7 @@ export function ConsultationsManager({
               {editing ? `Edit Consultation #${editing.id} (v${editing.version})` : 'New Veterinary Consultation'}
             </h2>
             {editing && editing.status !== 'draft' && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900">
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 {editing.status} record — changes require an audited addendum reason
               </span>
@@ -520,15 +520,15 @@ export function ConsultationsManager({
             ) : (
               filteredRows.map((r) => (
                 <tr key={r.id}>
-                  <td className="px-5 py-3 font-mono tabular-nums">{r.visitDate}</td>
+                  <td className="px-5 py-3 tabular-nums">{r.visitDate}</td>
                   <td className="px-5 py-3 font-medium text-ink-900">
                     {r.animalName || `#${r.animalId}`}
-                    <p className="font-mono text-[11px] text-ink-500">{r.animalCode || ''}</p>
+                    <p className="font-mono text-xs text-ink-500">{r.animalCode || ''}</p>
                   </td>
                   <td className="px-5 py-3">
                     <p className="text-ink-900 font-medium">{r.presentingComplaint}</p>
-                    {r.symptoms && <p className="text-[11px] text-ink-600">Symptoms: {r.symptoms}</p>}
-                    {r.diagnosis && <p className="text-[11px] text-forest-800">Dx: {r.diagnosis}</p>}
+                    {r.symptoms && <p className="text-xs text-ink-600">Symptoms: {r.symptoms}</p>}
+                    {r.diagnosis && <p className="text-xs text-forest-800">Dx: {r.diagnosis}</p>}
                   </td>
                   <td className="px-5 py-3 capitalize">
                     <span className="inline-flex items-center gap-1 font-medium text-forest-900">
@@ -536,10 +536,10 @@ export function ConsultationsManager({
                       {r.status}
                     </span>
                     {(r.signedByName || r.attendingVetName) && (
-                      <p className="text-[11px] text-ink-500">Vet: {r.signedByName || r.attendingVetName}</p>
+                      <p className="text-xs text-ink-500">Vet: {r.signedByName || r.attendingVetName}</p>
                     )}
                     {r.invoiceNumber && (
-                      <p className="mt-0.5 font-mono text-[10px] text-forest-800">
+                      <p className="mt-0.5 font-mono text-xs text-forest-800">
                         {r.invoiceNumber} · <span className="capitalize font-sans">{r.invoiceStatus || 'unpaid'}</span>
                       </p>
                     )}
@@ -980,25 +980,25 @@ export function PrescriptionsManager({
                   <tr key={rx.id} className={rx.status === 'amended' ? 'bg-sage-50/60 text-ink-500' : ''}>
                     <td className="px-5 py-3">
                       <p className="font-medium text-ink-900">{rx.animalName || `#${rx.animalId}`}</p>
-                      <p className="font-mono text-[11px] text-ink-500">{rx.animalCode || ''}</p>
-                      {rx.ownerName && <p className="text-[11px] text-ink-600">{rx.ownerName}</p>}
+                      <p className="font-mono text-xs text-ink-500">{rx.animalCode || ''}</p>
+                      {rx.ownerName && <p className="text-xs text-ink-600">{rx.ownerName}</p>}
                     </td>
                     <td className="px-5 py-3 font-medium text-ink-900">
                       {rx.medicationName}{rx.strength ? ` (${rx.strength})` : ''}
                       {rx.withdrawalPeriod && (
-                        <p className="text-[11px] font-normal text-amber-800">WD: {rx.withdrawalPeriod}</p>
+                        <p className="text-xs font-normal text-amber-800">WD: {rx.withdrawalPeriod}</p>
                       )}
                       {rx.parentPrescriptionId && (
-                        <p className="text-[11px] text-forest-800">
+                        <p className="text-xs text-forest-800">
                           Amended from Rx #{rx.parentPrescriptionId}: {rx.amendmentReason}
                         </p>
                       )}
                     </td>
                     <td className="px-5 py-3">
                       {rx.dosage} {rx.route ? `(${rx.route})` : ''} · {rx.frequency} · {rx.duration} · Qty {rx.quantity}
-                      {rx.instructions && <p className="text-[11px] text-ink-500">{rx.instructions}</p>}
+                      {rx.instructions && <p className="text-xs text-ink-500">{rx.instructions}</p>}
                     </td>
-                    <td className="px-5 py-3 space-y-0.5 text-[11px]">
+                    <td className="px-5 py-3 space-y-0.5 text-xs">
                       <p className="capitalize font-semibold text-ink-900">{rx.status}</p>
                       <p className="font-mono text-ink-500">{rx.prescriptionDate || rx.createdAt.slice(0, 10)}</p>
                       <p className="text-ink-600">{rx.prescribedByName || 'Veterinary Staff'}</p>
@@ -1288,8 +1288,8 @@ export function VaccinationsDewormingManager({
                     <td className="px-5 py-3 font-medium">{v.animalName || `#${v.animalId}`}</td>
                     <td className="px-5 py-3">{v.vaccineName}</td>
                     <td className="px-5 py-3 font-mono">{v.batchNumber || '—'}</td>
-                    <td className="px-5 py-3 font-mono tabular-nums">{v.dateAdministered}</td>
-                    <td className="px-5 py-3 font-mono tabular-nums">{v.nextDueDate || '—'}</td>
+                    <td className="px-5 py-3 tabular-nums">{v.dateAdministered}</td>
+                    <td className="px-5 py-3 tabular-nums">{v.nextDueDate || '—'}</td>
                     <td className="px-5 py-3">{v.administeredByName || '—'}</td>
                     <td className="px-5 py-3 text-right">
                       <Button type="button" variant="outline" size="sm" onClick={() => setPrintingVax(v)}>
@@ -1307,8 +1307,8 @@ export function VaccinationsDewormingManager({
                   <td className="px-5 py-3 font-medium">{d.animalName || `#${d.animalId}`}</td>
                   <td className="px-5 py-3">{d.productName}</td>
                   <td className="px-5 py-3 font-mono">{d.batchNumber || '—'}</td>
-                  <td className="px-5 py-3 font-mono tabular-nums">{d.dateAdministered}</td>
-                  <td className="px-5 py-3 font-mono tabular-nums">{d.nextDueDate || '—'}</td>
+                  <td className="px-5 py-3 tabular-nums">{d.dateAdministered}</td>
+                  <td className="px-5 py-3 tabular-nums">{d.nextDueDate || '—'}</td>
                   <td className="px-5 py-3">{d.administeredByName || '—'}</td>
                 </tr>
               ))
@@ -1450,11 +1450,11 @@ export function ClinicLaboratoryManager({ canManage }: { canManage: boolean }) {
             ) : (
               orders.map((o) => (
                 <tr key={o.id}>
-                  <td className="px-5 py-3 font-mono tabular-nums">{o.orderedDate}</td>
+                  <td className="px-5 py-3 tabular-nums">{o.orderedDate}</td>
                   <td className="px-5 py-3 font-medium">{o.patientName}</td>
                   <td className="px-5 py-3">
                     {o.testType}
-                    <p className="text-[11px] text-ink-500">{o.category || 'General'} · {o.sampleType}</p>
+                    <p className="text-xs text-ink-500">{o.category || 'General'} · {o.sampleType}</p>
                   </td>
                   <td className="px-5 py-3 min-w-[200px]">
                     {canManage && o.status !== 'verified' ? (
@@ -1685,7 +1685,7 @@ export function SurgeryHospitalisationManager({
               ) : (
                 surgeries.map((s) => (
                   <tr key={s.id}>
-                    <td className="px-5 py-3 font-mono tabular-nums">{s.surgeryDate}</td>
+                    <td className="px-5 py-3 tabular-nums">{s.surgeryDate}</td>
                     <td className="px-5 py-3 font-medium">{s.animalName || `#${s.animalId}`}</td>
                     <td className="px-5 py-3">{s.procedureName}</td>
                     <td className="px-5 py-3">{s.surgeonName}</td>
@@ -1714,7 +1714,7 @@ export function SurgeryHospitalisationManager({
               ) : (
                 hosps.map((h) => (
                   <tr key={h.id}>
-                    <td className="px-5 py-3 font-mono tabular-nums">{h.admissionDate}</td>
+                    <td className="px-5 py-3 tabular-nums">{h.admissionDate}</td>
                     <td className="px-5 py-3 font-medium">{h.animalName || `#${h.animalId}`}</td>
                     <td className="px-5 py-3">{h.wardOrCage} — {h.reason}</td>
                     <td className="px-5 py-3 capitalize">{h.status}</td>
