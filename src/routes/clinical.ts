@@ -9,6 +9,8 @@
  * - Vaccinations, dewormings, reminders, lab orders, surgeries, hospitalisations,
  *   patient attachments, and follow-up visits.
  */
+import { UPLOADS_DIR } from '../server/config.ts';
+import { addDays, clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -42,8 +44,6 @@ import { hasValidFileSignature } from '../lib/upload-security.ts';
 
 const router = Router();
 
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 export const DEFAULT_SPECIES = [
   'Dog',
@@ -113,7 +113,7 @@ function actorLabel(req: AuthRequest): string {
 }
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 export function canAuthorizeVetPrescription(user?: AuthUserRecord | null): boolean {
@@ -2266,7 +2266,7 @@ router.post('/clinic/dewormings', requireAuth, requirePermission('vaccinations.m
 
 router.get('/clinic/reminders', requireAuth, requirePermission('vaccinations.view'), async (_req, res) => {
   try {
-    const horizon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const horizon = addDays(clinicToday(), 30);
     const [vaxDue, dewormDue] = await Promise.all([
       db
         .select({

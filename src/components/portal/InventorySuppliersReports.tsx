@@ -4,6 +4,7 @@
  * - `SuppliersPurchasesManager`: Approved suppliers, purchase orders, GRN batch receipts & payments.
  * - `PharmacyReportsView`: Daily/monthly sales, gross margins, stock valuation, expiry & cashier reports.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Printer, RotateCcw, WifiOff, X, XCircle } from 'lucide-react';
 import { BUSINESS } from '@/src/config/business.ts';
@@ -1018,7 +1019,7 @@ export function SuppliersPurchasesManager({
 }
 
 export function PharmacyReportsView() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = clinicToday();
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
   const [reportTab, setReportTab] = useState<'daily' | 'monthly' | 'products' | 'margins' | 'valuation' | 'expiry' | 'purchases' | 'cashiers'>('daily');

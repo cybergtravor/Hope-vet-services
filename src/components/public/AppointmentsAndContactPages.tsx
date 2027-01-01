@@ -6,6 +6,7 @@
  * - `ContactPage`: Clinic location, phone/WhatsApp links, opening hours, interactive map,
  *   and offline-capable general enquiry submission form (`contact_messages`).
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -80,7 +81,7 @@ interface LookupResult {
 }
 
 function getTodayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function statusDisplayLabel(status: string): string {

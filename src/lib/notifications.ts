@@ -10,6 +10,7 @@
  *   channels are recorded honestly as `skipped_unconfigured` — delivery is NEVER fabricated.
  * - No secrets or API keys are ever returned to clients or written to logs.
  */
+import { clinicToday } from './clinic-date.ts';
 import crypto from 'crypto';
 import { and, eq, inArray, lte, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
@@ -715,7 +716,7 @@ export async function generateScheduledAlertsForStaff(force = false): Promise<nu
   if (!force && nowMs - lastStaffAlertScanMs < 60_000) return 0;
   lastStaffAlertScanMs = nowMs;
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = clinicToday();
   const tomorrowIso = addDaysIso(todayIso, 1);
   const plus14Iso = addDaysIso(todayIso, 14);
   const plus30Iso = addDaysIso(todayIso, 30);
@@ -944,7 +945,7 @@ export async function generateScheduledRemindersForCustomer(
   if (!force && nowMs - prev < 60_000) return 0;
   lastCustomerScanMap.set(customerId, nowMs);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = clinicToday();
   const plus14Iso = addDaysIso(todayIso, 14);
   let createdCount = 0;
 

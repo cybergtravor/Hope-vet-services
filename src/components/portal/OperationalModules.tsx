@@ -3,6 +3,7 @@
  * (with offline registration), `ExpensesModule`, `LaboratoryModule`, `SuppliersModule`,
  * `GenericDbListModule`, `FinanceModule`, and `ReportsModule`.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Plus, Printer, RefreshCw, WifiOff } from 'lucide-react';
 import { authFetch } from '@/src/lib/firebase.ts';
@@ -321,7 +322,7 @@ export function ExpensesModule({ isOnline, canManage }: { isOnline: boolean; can
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10));
+  const [expenseDate, setExpenseDate] = useState(clinicToday());
   const [category, setCategory] = useState('Supplies');
   const [description, setDescription] = useState('');
   const [amountUgx, setAmountUgx] = useState('');
@@ -455,7 +456,7 @@ export function LaboratoryModule({ canManage }: { canManage: boolean }) {
   const [patientName, setPatientName] = useState('');
   const [testType, setTestType] = useState('');
   const [sampleType, setSampleType] = useState('Blood');
-  const [orderedDate, setOrderedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [orderedDate, setOrderedDate] = useState(clinicToday());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -819,7 +820,7 @@ export function ReportsModule() {
         offlineDb.prescriptions.count(),
       ])
         .then(([totalAnimals, appts, completedConsultations, vaccinationsDue, prods, invs, pendingPrescriptions]) => {
-          const today = new Date().toISOString().slice(0, 10);
+          const today = clinicToday();
           const month = today.slice(0, 7);
           const dailyRevenueUgx = invs
             .filter((i) => String((i.data as Record<string, unknown>)['issueDate'] ?? '') === today)

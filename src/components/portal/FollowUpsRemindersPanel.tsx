@@ -3,6 +3,7 @@
  * Connects directly to existing `animals`, `vaccinations`, `dewormings`, `follow_up_visits`,
  * and `notifications`. Supports offline queuing of new follow-ups via `queueOfflineMutation`.
  */
+import { addDays, clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import {
   BellRing,
@@ -102,7 +103,7 @@ export function FollowUpsRemindersPanel({
 
   // New follow-up form
   const [fuAnimalId, setFuAnimalId] = useState('');
-  const [fuDate, setFuDate] = useState(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+  const [fuDate, setFuDate] = useState(addDays(clinicToday(), 7));
   const [fuReason, setFuReason] = useState('');
   const [fuChannel, setFuChannel] = useState<'phone' | 'whatsapp' | 'sms' | 'in_person'>('phone');
   const [fuNotes, setFuNotes] = useState('');
@@ -118,7 +119,7 @@ export function FollowUpsRemindersPanel({
       offlineDb.followUps.toArray(),
       offlineDb.animals.toArray(),
     ]);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clinicToday();
     const aOpts = cachedAnimals
       .filter((a) => typeof a.serverId === 'number')
       .map((a) => ({

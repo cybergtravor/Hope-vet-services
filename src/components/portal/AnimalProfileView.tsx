@@ -4,6 +4,7 @@
  * vaccinations, dewormings, lab orders, surgeries, hospitalisations, attachments,
  * and scheduled follow-ups loaded from `GET /api/clinic/patients/:id/profile`.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
@@ -314,7 +315,7 @@ export function AnimalProfileView({
       method: 'POST',
       body: JSON.stringify({
         animalId,
-        admissionDate: new Date().toISOString().slice(0, 10),
+        admissionDate: clinicToday(),
         wardOrCage: admitWard.trim() || 'General Ward',
         reason: admitReason.trim(),
       }),
@@ -332,7 +333,7 @@ export function AnimalProfileView({
       body: JSON.stringify({
         baseVersion: h.version,
         status: 'discharged',
-        dischargeDate: new Date().toISOString().slice(0, 10),
+        dischargeDate: clinicToday(),
         dischargeInstructions: dischargeNotes[h.id] || 'Continue prescribed care and return for follow-up.',
       }),
     });

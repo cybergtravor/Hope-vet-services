@@ -7,6 +7,7 @@
  *   to 10 uploads per IP per 15 minutes and validate allowed image MIME types.
  * - CMS service edits require `admin` or `veterinarian`; product catalogue edits also permit `pharmacist`.
  */
+import { UPLOADS_DIR } from '../server/config.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -24,8 +25,6 @@ const requireCms = requirePermission('cms.manage');
 const requireCatalogView = requirePermission(['shop.view', 'pharmacy.view', 'shop.manage', 'pharmacy.manage']);
 const requireCatalogRole = requirePermission(['shop.manage', 'pharmacy.manage']);
 
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 // Simple in-memory rate limit for public photo uploads (max 10 per IP per 15 min)
 const uploadWindowMs = 15 * 60 * 1000;

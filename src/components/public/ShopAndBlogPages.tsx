@@ -3,6 +3,7 @@
  * `/blog/:slug`) pages. Shop hides expired stock and unapproved prices (enforced by
  * `GET /api/public/catalog`). Blog renders only published CMS articles from PostgreSQL.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -274,7 +275,7 @@ export function ShopPage({ initialCategory = 'all' }: { initialCategory?: string
       })
       .then((data) => {
         if (!cancelled) {
-          const todayIso = new Date().toISOString().slice(0, 10);
+          const todayIso = clinicToday();
           setProducts(
             data.products.filter((p) => !p.expiryDate || p.expiryDate >= todayIso),
           );

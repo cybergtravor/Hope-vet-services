@@ -4,6 +4,7 @@
  * - `CashRegistersManager`: Cashier shift opening, cash in/out movements, closing variance & reconciliation.
  * - `FinancialReportsView`: P&L, cash flow, revenue streams, customer receivables & supplier payables.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
@@ -34,7 +35,7 @@ import { Button } from '@/src/components/ui/button.tsx';
 import { Input, Label, Select, Textarea } from '@/src/components/ui/fields.tsx';
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function monthStartIso(): string {
@@ -589,7 +590,7 @@ export function CashRegistersManager({
           setRegisters([
             {
               id: -1,
-              registerDate: new Date().toISOString().slice(0, 10),
+              registerDate: clinicToday(),
               openedByName: 'Local Offline View',
               status: 'open',
               openingFloatUgx: '0',

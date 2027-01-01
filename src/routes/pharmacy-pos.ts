@@ -11,6 +11,7 @@
  * - Near-expiry alerts trigger within `NEAR_EXPIRY_DAYS` (60 days); expired batches are
  *   excluded from normal POS checkout selection.
  */
+import { addDays, clinicToday, isIsoDate } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import express from 'express';
 import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
@@ -37,8 +38,17 @@ import {
   users,
 } from '../db/schema.ts';
 import { requireAuth, requirePermission, type AuthRequest } from '../middleware/auth.ts';
-import { recordClinicalAudit } from './phase7.ts';
-import { inferRevenueStreamFromCategory, recalculateInvoiceTotals } from './phase9.ts';
+import { recordClinicalAudit } from './clinical.ts';
+import { inferRevenueStreamFromCategory } from './finance.ts';
+import {
+  BusinessRuleError,
+  postCashToTill,
+  recalculateInvoiceTotals,
+  restock,
+  returnedValue,
+  takeStock,
+  type StockAllocation,
+} from '../services/sales-ledger.ts';
 
 const router = express.Router();
 
@@ -61,7 +71,7 @@ export const DEFAULT_PRODUCT_CATEGORIES = [
 const NEAR_EXPIRY_DAYS = 60;
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function daysBetween(fromIso: string, toIso: string): number {
@@ -70,7 +80,7 @@ function daysBetween(fromIso: string, toIso: string): number {
   return Math.floor((d2 - d1) / 86400000);
 }
 
-function parseId(raw: string | undefined): number | null {
+function parseId(raw: string | string[] | undefined): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
@@ -581,7 +591,7 @@ router.get('/pharmacy/stock/ledger', requireAuth, requirePermission(['inventory.
   }
 });
 
-const stockAdjustSchema = z.object({
+export const stockAdjustSchema = z.object({
   productId: z.number().int().positive(),
   batchId: z.number().int().positive().nullable().optional(),
   transactionType: z.enum([
@@ -593,13 +603,115 @@ const stockAdjustSchema = z.object({
     'damaged',
     'stocktake',
   ]),
-  quantity: z.number().int().refine((n) => n !== 0, 'Quantity must be non-zero'),
+  quantity: z.number().int(),
   fromLocation: z.string().trim().max(80).nullable().optional(),
   toLocation: z.string().trim().max(80).nullable().optional(),
   reason: z.string().trim().min(2).max(200),
   notes: z.string().trim().max(500).nullable().optional(),
   reference: z.string().trim().max(80).nullable().optional(),
+}).refine((d) => d.quantity !== 0 || d.transactionType === 'stocktake', {
+  message: 'Quantity must be non-zero',
+  path: ['quantity'],
 });
+
+export type StockMovementInput = z.infer<typeof stockAdjustSchema>;
+
+/** Applies one manual stock movement to the product, its batch and the ledger together. */
+export async function recordStockMovement(d: StockMovementInput, userId: number, clientMutationId?: string) {
+  return db.transaction(async (tx) => {
+    const [prod] = await tx
+      .select()
+      .from(products)
+      .where(eq(products.id, d.productId))
+      .for('update')
+      .limit(1);
+    if (!prod) return { error: 'Product not found.', status: 404 as const };
+
+    let delta = d.quantity;
+    if (d.transactionType === 'expired' || d.transactionType === 'damaged') {
+      delta = -Math.abs(d.quantity);
+    } else if (d.transactionType === 'purchase' || d.transactionType === 'return') {
+      delta = Math.abs(d.quantity);
+    } else if (d.transactionType === 'transfer') {
+      delta = 0; // Transfer moves location without changing total company stock
+    } else if (d.transactionType === 'stocktake') {
+      // quantity passed is counted physical total when >= 0
+      if (d.quantity < 0) return { error: 'Counted stock-take quantity cannot be negative.', status: 400 as const };
+      delta = d.quantity - prod.stockQty;
+    }
+
+    if (prod.stockQty + delta < 0) {
+      return { error: `Stock cannot go below 0 (current: ${prod.stockQty}).`, status: 409 as const };
+    }
+
+    if (d.batchId) {
+      const [batch] = await tx
+        .select()
+        .from(productBatches)
+        .where(and(eq(productBatches.id, d.batchId), eq(productBatches.productId, d.productId)))
+        .for('update')
+        .limit(1);
+      if (!batch) return { error: 'Selected batch does not match product.', status: 400 as const };
+      if (d.transactionType === 'transfer') {
+        await tx
+          .update(productBatches)
+          .set({ location: d.toLocation || batch.location, updatedAt: new Date() })
+          .where(eq(productBatches.id, batch.id));
+      } else if (delta !== 0) {
+        const cond =
+          delta < 0
+            ? and(eq(productBatches.id, batch.id), gte(productBatches.quantityRemaining, Math.abs(delta)))
+            : eq(productBatches.id, batch.id);
+        const updatedBatch = await tx
+          .update(productBatches)
+          .set({ quantityRemaining: sql`${productBatches.quantityRemaining} + ${delta}`, updatedAt: new Date() })
+          .where(cond)
+          .returning({ quantityRemaining: productBatches.quantityRemaining });
+        if (updatedBatch.length === 0) {
+          return { error: `Batch only has ${batch.quantityRemaining} units remaining.`, status: 409 as const };
+        }
+      }
+    }
+
+    let nextQty = prod.stockQty;
+    if (delta !== 0) {
+      const cond =
+        delta < 0
+          ? and(eq(products.id, d.productId), gte(products.stockQty, Math.abs(delta)))
+          : eq(products.id, d.productId);
+      const updatedProd = await tx
+        .update(products)
+        .set({ stockQty: sql`${products.stockQty} + ${delta}`, updatedAt: new Date() })
+        .where(cond)
+        .returning({ stockQty: products.stockQty });
+      if (updatedProd.length === 0) {
+        return { error: `Stock cannot go below 0 (current: ${prod.stockQty}).`, status: 409 as const };
+      }
+      nextQty = updatedProd[0].stockQty;
+    }
+
+    const [movement] = await tx
+      .insert(stockTransactions)
+      .values({
+        clientMutationId: clientMutationId ?? null,
+        productId: d.productId,
+        batchId: d.batchId ?? null,
+        transactionType: d.transactionType,
+        quantityChange: delta,
+        balanceAfter: nextQty,
+        unitCostUgx: prod.costPriceUgx,
+        fromLocation: d.fromLocation || null,
+        toLocation: d.toLocation || null,
+        reason: d.reason,
+        reference: d.reference || makeCode('STK'),
+        notes: d.notes || null,
+        recordedByUserId: userId,
+      })
+      .returning();
+
+    return { movement, nextQty, productName: prod.name, status: 201 as const };
+  });
+}
 
 router.post('/pharmacy/stock/adjust', requireAuth, requirePermission(['inventory.manage', 'pharmacy.manage']), async (req: AuthRequest, res) => {
   const parsed = stockAdjustSchema.safeParse(req.body);
@@ -609,98 +721,7 @@ router.post('/pharmacy/stock/adjust', requireAuth, requirePermission(['inventory
   }
   const d = parsed.data;
   try {
-    const result = await db.transaction(async (tx) => {
-      const [prod] = await tx
-        .select()
-        .from(products)
-        .where(eq(products.id, d.productId))
-        .for('update')
-        .limit(1);
-      if (!prod) return { error: 'Product not found.', status: 404 as const };
-
-      let delta = d.quantity;
-      if (d.transactionType === 'expired' || d.transactionType === 'damaged') {
-        delta = -Math.abs(d.quantity);
-      } else if (d.transactionType === 'purchase' || d.transactionType === 'return') {
-        delta = Math.abs(d.quantity);
-      } else if (d.transactionType === 'transfer') {
-        delta = 0; // Transfer moves location without changing total company stock
-      } else if (d.transactionType === 'stocktake') {
-        // quantity passed is counted physical total when >= 0
-        if (d.quantity < 0) return { error: 'Counted stock-take quantity cannot be negative.', status: 400 as const };
-        delta = d.quantity - prod.stockQty;
-      }
-
-      if (prod.stockQty + delta < 0) {
-        return { error: `Stock cannot go below 0 (current: ${prod.stockQty}).`, status: 409 as const };
-      }
-
-      if (d.batchId) {
-        const [batch] = await tx
-          .select()
-          .from(productBatches)
-          .where(and(eq(productBatches.id, d.batchId), eq(productBatches.productId, d.productId)))
-          .for('update')
-          .limit(1);
-        if (!batch) return { error: 'Selected batch does not match product.', status: 400 as const };
-        if (d.transactionType === 'transfer') {
-          await tx
-            .update(productBatches)
-            .set({ location: d.toLocation || batch.location, updatedAt: new Date() })
-            .where(eq(productBatches.id, batch.id));
-        } else if (delta !== 0) {
-          const cond =
-            delta < 0
-              ? and(eq(productBatches.id, batch.id), gte(productBatches.quantityRemaining, Math.abs(delta)))
-              : eq(productBatches.id, batch.id);
-          const updatedBatch = await tx
-            .update(productBatches)
-            .set({ quantityRemaining: sql`${productBatches.quantityRemaining} + ${delta}`, updatedAt: new Date() })
-            .where(cond)
-            .returning({ quantityRemaining: productBatches.quantityRemaining });
-          if (updatedBatch.length === 0) {
-            return { error: `Batch only has ${batch.quantityRemaining} units remaining.`, status: 409 as const };
-          }
-        }
-      }
-
-      let nextQty = prod.stockQty;
-      if (delta !== 0) {
-        const cond =
-          delta < 0
-            ? and(eq(products.id, d.productId), gte(products.stockQty, Math.abs(delta)))
-            : eq(products.id, d.productId);
-        const updatedProd = await tx
-          .update(products)
-          .set({ stockQty: sql`${products.stockQty} + ${delta}`, updatedAt: new Date() })
-          .where(cond)
-          .returning({ stockQty: products.stockQty });
-        if (updatedProd.length === 0) {
-          return { error: `Stock cannot go below 0 (current: ${prod.stockQty}).`, status: 409 as const };
-        }
-        nextQty = updatedProd[0].stockQty;
-      }
-
-      const [movement] = await tx
-        .insert(stockTransactions)
-        .values({
-          productId: d.productId,
-          batchId: d.batchId ?? null,
-          transactionType: d.transactionType,
-          quantityChange: delta,
-          balanceAfter: nextQty,
-          unitCostUgx: prod.costPriceUgx,
-          fromLocation: d.fromLocation || null,
-          toLocation: d.toLocation || null,
-          reason: d.reason,
-          reference: d.reference || makeCode('STK'),
-          notes: d.notes || null,
-          recordedByUserId: req.appUser?.id ?? null,
-        })
-        .returning();
-
-      return { movement, nextQty, productName: prod.name, status: 201 as const };
-    });
+    const result = await recordStockMovement(d, req.appUser!.id);
 
     if ('error' in result) {
       res.status(result.status).json({ error: result.error });
@@ -840,7 +861,6 @@ router.post(
       res.status(400).json({ error: 'Invalid dispensing payload.' });
       return;
     }
-    const today = todayIso();
     const staffName = actorLabel(req);
 
     try {
@@ -884,66 +904,27 @@ router.post(
             };
           }
 
-          if (usedBatchId) {
-            const [batch] = await tx
-              .select()
-              .from(productBatches)
-              .where(and(eq(productBatches.id, usedBatchId), eq(productBatches.productId, effectiveProductId)))
-              .for('update')
-              .limit(1);
-            if (!batch) return { error: 'Selected batch does not belong to this product.', status: 400 as const };
-            if (batch.expiryDate < today) {
-              return {
-                error: `Blocked: Batch ${batch.batchNumber} expired on ${batch.expiryDate} and cannot be dispensed.`,
-                status: 409 as const,
-              };
-            }
-            const updatedBatch = await tx
-              .update(productBatches)
-              .set({ quantityRemaining: sql`${productBatches.quantityRemaining} - ${qty}`, updatedAt: new Date() })
-              .where(and(eq(productBatches.id, batch.id), gte(productBatches.quantityRemaining, qty)))
-              .returning({ quantityRemaining: productBatches.quantityRemaining });
-            if (updatedBatch.length === 0) {
-              return {
-                error: `Insufficient quantity in batch ${batch.batchNumber} (${batch.quantityRemaining} available).`,
-                status: 409 as const,
-              };
-            }
-            usedBatchNumber = batch.batchNumber;
-            usedExpiryDate = batch.expiryDate;
-          } else {
-            // Check product expiry if no explicit batch selected
-            if (prod.expiryDate && prod.expiryDate < today) {
-              return {
-                error: `Blocked: ${prod.name} expired on ${prod.expiryDate}. Select a non-expired batch or quarantine expired stock.`,
-                status: 409 as const,
-              };
-            }
-            usedBatchNumber = prod.batchNumber ?? null;
-            usedExpiryDate = prod.expiryDate ?? null;
+          const stock = await takeStock(tx, prod, qty, { batchId: usedBatchId });
+          const first = stock.allocations[0];
+          usedBatchId = first.batchId;
+          usedBatchNumber = stock.allocations.map((x) => x.batchNumber).filter(Boolean).join(', ') || null;
+          usedExpiryDate = first.expiryDate;
+          let balance = stock.balanceAfter + qty;
+          for (const allocation of stock.allocations) {
+            balance -= allocation.quantity;
+            await tx.insert(stockTransactions).values({
+              productId: effectiveProductId,
+              batchId: allocation.batchId,
+              transactionType: 'dispensed',
+              quantityChange: -allocation.quantity,
+              balanceAfter: balance,
+              unitCostUgx: prod.costPriceUgx,
+              reason: 'Prescription dispensed',
+              reference: `RX-${rx.id}`,
+              notes: `Dispensed by ${staffName}${allocation.batchNumber ? ` (Batch ${allocation.batchNumber})` : ''}`,
+              recordedByUserId: req.appUser?.id ?? null,
+            });
           }
-
-          const updatedProd = await tx
-            .update(products)
-            .set({ stockQty: sql`${products.stockQty} - ${qty}`, updatedAt: new Date() })
-            .where(and(eq(products.id, effectiveProductId), gte(products.stockQty, qty)))
-            .returning();
-          if (updatedProd.length === 0) {
-            return { error: 'Insufficient total product stock to dispense.', status: 409 as const };
-          }
-
-          await tx.insert(stockTransactions).values({
-            productId: effectiveProductId,
-            batchId: usedBatchId,
-            transactionType: 'dispensed',
-            quantityChange: -qty,
-            balanceAfter: updatedProd[0].stockQty,
-            unitCostUgx: prod.costPriceUgx,
-            reason: 'Prescription dispensed',
-            reference: `RX-${rx.id}`,
-            notes: `Dispensed by ${staffName}${usedBatchNumber ? ` (Batch ${usedBatchNumber})` : ''}`,
-            recordedByUserId: req.appUser?.id ?? null,
-          });
         }
 
         const [updatedRx] = await tx
@@ -998,6 +979,10 @@ router.post(
 
       res.json({ prescription: result.prescription });
     } catch (err) {
+      if (err instanceof BusinessRuleError) {
+        res.status(err.httpStatus).json({ error: err.message });
+        return;
+      }
       console.error('Failed to dispense prescription with batch:', err);
       res.status(500).json({ error: 'Unable to dispense prescription.' });
     }
@@ -1068,6 +1053,8 @@ export const posCheckoutSchema = z.object({
   rxOverrideReason: z.string().trim().max(300).optional().nullable(),
   prescriptionId: z.number().int().positive().nullable().optional(),
   isOfflineSale: z.boolean().optional().default(false),
+  /** Offline sales only: the day the customer actually paid. */
+  saleDate: z.string().refine(isIsoDate).optional(),
   notes: z.string().trim().max(500).optional().nullable(),
   items: z
     .array(
@@ -1077,6 +1064,8 @@ export const posCheckoutSchema = z.object({
         pricingTier: z.enum(['retail', 'wholesale']).optional().default('retail'),
         quantity: z.number().int().positive().max(100000),
         discountUgx: z.number().min(0).max(100000000).optional().default(0),
+        /** Offline sales only: the price printed on the customer's receipt. */
+        chargedUnitPriceUgx: z.number().min(0).max(100000000).optional(),
       }),
     )
     .min(1)
@@ -1099,7 +1088,6 @@ export async function processPosCheckout(params: {
   | { status: 400 | 403 | 404 | 409; error: string }
 > {
   const { payload, user, allowNegativeForOfflineSync = false } = params;
-  const today = todayIso();
   const perms = user.permissions ?? [];
   const isAdmin = user.role === 'admin' || user.roleSlug === 'admin';
   const canDispenseRx =
@@ -1108,11 +1096,21 @@ export async function processPosCheckout(params: {
     perms.includes('pharmacy.manage') ||
     user.role === 'veterinarian' ||
     user.role === 'pharmacist';
+  const canAuthoriseRx =
+    isAdmin || user.roleSlug === 'veterinarian' || perms.includes('consultations.manage');
   const canApproveCredit =
     isAdmin ||
     perms.includes('finance.manage') ||
     user.roleSlug === 'accountant' ||
     user.roleSlug === 'veterinarian';
+  const todayDate = todayIso();
+  const saleDate =
+    allowNegativeForOfflineSync &&
+    payload.saleDate &&
+    payload.saleDate <= todayDate &&
+    payload.saleDate >= addDays(todayDate, -60)
+      ? payload.saleDate
+      : todayDate;
 
   if (payload.clientMutationId) {
     const existing = await db
@@ -1138,8 +1136,11 @@ export async function processPosCheckout(params: {
     if (!payload.customerId) {
       return { status: 400, error: 'Credit sales require selecting a registered customer.' };
     }
-    if (!allowNegativeForOfflineSync && !canApproveCredit && !payload.creditApprovedBy?.trim()) {
-      return { status: 403, error: 'Credit sales require approval from an administrator, veterinarian, or accountant.' };
+    if (!allowNegativeForOfflineSync && !canApproveCredit) {
+      return {
+        status: 403,
+        error: 'A sale on credit must be completed by an administrator, veterinarian or accountant.',
+      };
     }
   }
 
@@ -1147,6 +1148,20 @@ export async function processPosCheckout(params: {
 
   return db.transaction(async (tx) => {
     const reconciliationNotes: string[] = [];
+    if (payload.paymentMethod === 'credit' && !canApproveCredit) {
+      reconciliationNotes.push('Credit sale made offline without an approver signed in');
+    }
+    const saleRx = payload.prescriptionId
+      ? (
+          await tx
+            .select()
+            .from(prescriptions)
+            .where(eq(prescriptions.id, payload.prescriptionId))
+            .for('update')
+            .limit(1)
+        )[0]
+      : undefined;
+    let rxDispensed: { quantity: number; productId: number; allocation?: StockAllocation } | null = null;
     let subtotalUgx = 0;
     const preparedItems: Array<{
       productId: number;
@@ -1190,141 +1205,85 @@ export async function processPosCheckout(params: {
             { httpStatus: 403 },
           );
         }
+        const block = (message: string, httpStatus: 400 | 403 | 404 | 409 = 409) => {
+          if (!allowNegativeForOfflineSync) throw new BusinessRuleError(message, httpStatus);
+          reconciliationNotes.push(`Offline sale: ${message}`);
+        };
         if (payload.prescriptionId) {
-          const [rx] = await tx
-            .select()
-            .from(prescriptions)
-            .where(eq(prescriptions.id, payload.prescriptionId))
-            .limit(1);
-          if (!rx) {
-            if (!allowNegativeForOfflineSync) {
-              throw Object.assign(new Error(`Prescription #${payload.prescriptionId} was not found.`), { httpStatus: 404 });
-            }
-          } else if ((rx.requiresVetAuth || prod.requiresPrescription) && !rx.authorizedAt) {
-            if (!allowNegativeForOfflineSync) {
-              throw Object.assign(
-                new Error(`Prescription #${rx.id} requires veterinary authorisation before ${prod.name} can be sold.`),
-                { httpStatus: 409 },
-              );
-            }
-            reconciliationNotes.push(`Offline Rx #${rx.id} sold without vet authorisation for ${prod.name}`);
+          if (!saleRx) {
+            block(`Prescription #${payload.prescriptionId} was not found.`, 404);
+          } else if (saleRx.productId && saleRx.productId !== prod.id) {
+            block(`Prescription #${saleRx.id} is for ${saleRx.medicationName}, not ${prod.name}.`);
+          } else if (saleRx.status !== 'pending') {
+            block(`Prescription #${saleRx.id} is already ${saleRx.status}.`);
+          } else if (!saleRx.authorizedAt) {
+            block(`Prescription #${saleRx.id} needs veterinary authorisation before ${prod.name} can be sold.`);
+          } else if (line.quantity > saleRx.quantity) {
+            block(`Prescription #${saleRx.id} allows ${saleRx.quantity} of ${prod.name}, not ${line.quantity}.`);
+          } else {
+            rxDispensed = { quantity: line.quantity, productId: prod.id };
           }
-        } else if (!payload.rxOverrideReason || payload.rxOverrideReason.trim().length < 4) {
-          if (!allowNegativeForOfflineSync) {
-            throw Object.assign(
-              new Error(`Prescription-only item (${prod.name}) requires a Prescription ID or clinical authorisation note.`),
-              { httpStatus: 400 },
-            );
-          }
-          reconciliationNotes.push(`Offline Rx item sold without linked Rx ID: ${prod.name}`);
+        } else if (!canAuthoriseRx) {
+          block(`${prod.name} is prescription-only. Link an authorised prescription, or ask the veterinarian.`, 403);
+        } else if ((payload.rxOverrideReason?.trim().length ?? 0) < 4) {
+          block(`${prod.name} is prescription-only. Link a prescription or record the clinical reason.`, 400);
         }
       }
 
-      let usedBatchId: number | null = line.batchId ?? null;
-      let usedBatchNumber: string | null = prod.batchNumber ?? null;
+      const stock = await takeStock(tx, prod, line.quantity, {
+        batchId: line.batchId,
+        allowShortfall: allowNegativeForOfflineSync,
+      });
+      reconciliationNotes.push(...stock.warnings);
+      if (rxDispensed && rxDispensed.productId === prod.id) rxDispensed.allocation = stock.allocations[0];
 
-      if (usedBatchId) {
-        const [batch] = await tx
-          .select()
-          .from(productBatches)
-          .where(and(eq(productBatches.id, usedBatchId), eq(productBatches.productId, prod.id)))
-          .for('update')
-          .limit(1);
-        if (!batch) {
-          throw Object.assign(new Error(`Batch #${usedBatchId} not found for ${prod.name}.`), { httpStatus: 400 });
-        }
-        if (batch.expiryDate < today) {
-          if (!allowNegativeForOfflineSync) {
-            throw Object.assign(
-              new Error(`Blocked: Batch ${batch.batchNumber} of ${prod.name} expired on ${batch.expiryDate}.`),
-              { httpStatus: 409 },
-            );
-          }
-          reconciliationNotes.push(`Expired batch ${batch.batchNumber} synced from offline sale (${prod.name}).`);
-        }
-        if (allowNegativeForOfflineSync) {
-          if (batch.quantityRemaining < line.quantity) {
-            reconciliationNotes.push(`Offline sale exceeded batch ${batch.batchNumber} stock for ${prod.name}.`);
-          }
-          await tx
-            .update(productBatches)
-            .set({ quantityRemaining: sql`GREATEST(0, ${productBatches.quantityRemaining} - ${line.quantity})`, updatedAt: new Date() })
-            .where(eq(productBatches.id, batch.id));
-        } else {
-          const updatedBatch = await tx
-            .update(productBatches)
-            .set({ quantityRemaining: sql`${productBatches.quantityRemaining} - ${line.quantity}`, updatedAt: new Date() })
-            .where(and(eq(productBatches.id, batch.id), gte(productBatches.quantityRemaining, line.quantity)))
-            .returning({ quantityRemaining: productBatches.quantityRemaining });
-          if (updatedBatch.length === 0) {
-            throw Object.assign(
-              new Error(`Batch ${batch.batchNumber} only has ${batch.quantityRemaining} units remaining.`),
-              { httpStatus: 409 },
-            );
-          }
-        }
-        usedBatchNumber = batch.batchNumber;
-      } else if (isSensitiveExpiryCategory(prod.category) && prod.expiryDate && prod.expiryDate < today) {
-        if (!allowNegativeForOfflineSync) {
-          throw Object.assign(
-            new Error(`Blocked: ${prod.name} is expired (${prod.expiryDate}) and cannot be sold.`),
-            { httpStatus: 409 },
-          );
-        }
-        reconciliationNotes.push(`Offline sale included expired product ${prod.name} (${prod.expiryDate}).`);
-      }
-
-      const unitPriceUgx =
+      const currentPriceUgx =
         line.pricingTier === 'wholesale' && Number(prod.wholesalePriceUgx) > 0
           ? Number(prod.wholesalePriceUgx)
           : Number(prod.sellPriceUgx);
+      const unitPriceUgx =
+        allowNegativeForOfflineSync && line.chargedUnitPriceUgx !== undefined
+          ? line.chargedUnitPriceUgx
+          : currentPriceUgx;
+      if (unitPriceUgx !== currentPriceUgx) {
+        reconciliationNotes.push(
+          `${prod.name}: customer was charged ${unitPriceUgx} each offline; the current price is ${currentPriceUgx}.`,
+        );
+      }
+      if (unitPriceUgx <= 0 && !allowNegativeForOfflineSync) {
+        throw new BusinessRuleError(`${prod.name} has no selling price yet. Set one before selling it.`);
+      }
       const costPriceUgx = Number(prod.costPriceUgx) || 0;
       const rawLine = unitPriceUgx * line.quantity;
       const lineDiscount = Math.min(rawLine, Math.max(0, line.discountUgx));
       const lineTotalUgx = Math.max(0, rawLine - lineDiscount);
       subtotalUgx += lineTotalUgx;
 
-      let nextQty = prod.stockQty - line.quantity;
-      if (allowNegativeForOfflineSync) {
-        if (prod.stockQty < line.quantity) {
-          reconciliationNotes.push(
-            `Stock discrepancy for ${prod.name}: sold ${line.quantity} offline, only ${prod.stockQty} was on hand.`,
-          );
-        }
-        const [updatedProd] = await tx
-          .update(products)
-          .set({ stockQty: sql`${products.stockQty} - ${line.quantity}`, updatedAt: new Date() })
-          .where(eq(products.id, prod.id))
-          .returning({ stockQty: products.stockQty });
-        nextQty = updatedProd.stockQty;
-      } else {
-        const updatedProd = await tx
-          .update(products)
-          .set({ stockQty: sql`${products.stockQty} - ${line.quantity}`, updatedAt: new Date() })
-          .where(and(eq(products.id, prod.id), gte(products.stockQty, line.quantity)))
-          .returning({ stockQty: products.stockQty });
-        if (updatedProd.length === 0) {
-          throw Object.assign(
-            new Error(`Insufficient stock for ${prod.name} (available: ${prod.stockQty}).`),
-            { httpStatus: 409 },
-          );
-        }
-        nextQty = updatedProd[0].stockQty;
-      }
-
-      preparedItems.push({
-        productId: prod.id,
-        batchId: usedBatchId,
-        batchNumber: usedBatchNumber,
-        revenueStream: inferRevenueStreamFromCategory(prod.category),
-        description: prod.name,
-        pricingTier: line.pricingTier,
-        quantity: line.quantity,
-        costPriceUgx,
-        unitPriceUgx,
-        discountUgx: lineDiscount,
-        lineTotalUgx,
-        nextProductQty: nextQty,
+      // One receipt line per batch, so each unit can be traced and returned to where it came from.
+      let discountLeft = lineDiscount;
+      stock.allocations.forEach((allocation, index) => {
+        const gross = unitPriceUgx * allocation.quantity;
+        const discount =
+          index === stock.allocations.length - 1
+            ? discountLeft
+            : Math.min(discountLeft, Math.round((lineDiscount * allocation.quantity) / line.quantity));
+        discountLeft -= discount;
+        preparedItems.push({
+          productId: prod.id,
+          batchId: allocation.batchId,
+          batchNumber: allocation.batchNumber,
+          revenueStream: inferRevenueStreamFromCategory(prod.category),
+          description: prod.name,
+          pricingTier: line.pricingTier,
+          quantity: allocation.quantity,
+          costPriceUgx,
+          unitPriceUgx,
+          discountUgx: discount,
+          lineTotalUgx: gross - discount,
+          nextProductQty:
+            stock.balanceAfter +
+            stock.allocations.slice(index + 1).reduce((sum, later) => sum + later.quantity, 0),
+        });
       });
     }
 
@@ -1363,7 +1322,7 @@ export async function processPosCheckout(params: {
         issuedByUserId: user.id,
         cashierUserId: user.id,
         cashierName,
-        issueDate: today,
+        issueDate: saleDate,
         subtotalUgx: String(subtotalUgx),
         discountUgx: String(orderDiscount),
         totalUgx: String(totalUgx),
@@ -1372,7 +1331,7 @@ export async function processPosCheckout(params: {
         amountTenderedUgx: String(tendered),
         changeUgx: String(changeUgx),
         paymentMethod: payload.paymentMethod,
-        creditApprovedBy: isCredit ? payload.creditApprovedBy?.trim() || cashierName : null,
+        creditApprovedBy: isCredit && canApproveCredit ? cashierName : null,
         status: invoiceStatus,
         reconciliationFlag: reconciliationNotes.length > 0,
         reconciliationNote: reconciliationNotes.length > 0 ? reconciliationNotes.join(' | ') : null,
@@ -1423,7 +1382,7 @@ export async function processPosCheckout(params: {
         paymentNumber: makeCode('PAY'),
         invoiceId: createdInvoice.id,
         customerId: payload.customerId ?? null,
-        paymentDate: today,
+        paymentDate: saleDate,
         amountUgx: String(paymentAttemptedUgx),
         paymentMethod: payload.paymentMethod,
         reference: payload.paymentReference?.trim() || null,
@@ -1435,6 +1394,45 @@ export async function processPosCheckout(params: {
         recordedByUserId: user.id,
         recordedByName: cashierName,
         notes: `POS checkout ${createdInvoice.invoiceNumber}${payload.notes?.trim() ? ` · ${payload.notes.trim()}` : ''}`,
+      });
+      if (payload.paymentMethod === 'cash') {
+        await postCashToTill(tx, {
+          amountUgx: paymentAttemptedUgx,
+          direction: 'in',
+          movementType: 'cash_in',
+          reference: createdInvoice.invoiceNumber,
+          reason: isOff ? `Cash sale from ${saleDate}, synced later` : 'Cash sale',
+          actor: { id: user.id, name: cashierName },
+        });
+      }
+    }
+
+    if (saleRx && rxDispensed) {
+      await tx
+        .update(prescriptions)
+        .set({
+          status: 'dispensed',
+          productId: rxDispensed.productId,
+          dispensedQty: rxDispensed.quantity,
+          batchId: rxDispensed.allocation?.batchId ?? null,
+          batchNumber: rxDispensed.allocation?.batchNumber ?? null,
+          expiryDate: rxDispensed.allocation?.expiryDate ?? null,
+          dispensedByUserId: user.id,
+          dispensedByName: cashierName,
+          dispensedAt: new Date(),
+          invoiceId: createdInvoice.id,
+          version: saleRx.version + 1,
+        })
+        .where(eq(prescriptions.id, saleRx.id));
+      await recordClinicalAudit({
+        executor: tx,
+        entityType: 'prescription',
+        entityId: saleRx.id,
+        animalId: saleRx.animalId,
+        action: 'dispensed',
+        previousSnapshot: { status: saleRx.status },
+        newSnapshot: { status: 'dispensed', dispensedQty: rxDispensed.quantity },
+        reason: `Sold at the counter on ${createdInvoice.invoiceNumber} by ${cashierName}`,
       });
     }
 
@@ -1524,7 +1522,7 @@ router.post('/pos/checkout', requireAuth, requirePermission('pos.transact'), asy
           .select({ id: products.id, name: products.name, stockQty: products.stockQty, reorderLevel: products.reorderLevel })
           .from(products)
           .where(inArray(products.id, soldIds));
-        const todayKey = new Date().toISOString().slice(0, 10);
+        const todayKey = clinicToday();
         for (const p of checkRows) {
           if (p.stockQty <= p.reorderLevel) {
             safeCreateNotification({
@@ -1710,71 +1708,92 @@ const saleReturnSchema = z.object({
   items: z
     .array(
       z.object({
-        productId: z.number().int().positive().nullable().optional(),
-        batchId: z.number().int().positive().nullable().optional(),
-        description: z.string().trim().min(1).max(200),
+        invoiceItemId: z.number().int().positive(),
         quantity: z.number().int().positive().max(100000),
-        refundUgx: z.number().min(0).max(100000000),
       }),
     )
-    .min(1),
+    .min(1)
+    .max(100),
 });
 
+/**
+ * Returns goods from a sale. The refund value is worked out here from what was actually charged,
+ * including any discount on the whole order, so it can never exceed what the customer paid for
+ * those units. Money only goes back when the customer has paid more than the reduced bill.
+ */
 router.post('/pos/invoices/:id/return', requireAuth, requirePermission(['pos.transact', 'finance.manage']), async (req: AuthRequest, res) => {
   const id = parseId(req.params.id);
-  if (!id) {
-    res.status(400).json({ error: 'Invalid invoice ID.' });
-    return;
-  }
   const parsed = saleReturnSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid return payload', issues: parsed.error.flatten().fieldErrors });
+  if (!id || !parsed.success) {
+    res.status(400).json({ error: 'Choose at least one item and give a reason for the return.' });
     return;
   }
   const d = parsed.data;
-  const staffName = actorLabel(req);
+  const actor = { id: req.appUser!.id, name: actorLabel(req) };
 
   try {
-    if (d.clientMutationId) {
-      const existingRet = await db
-        .select()
-        .from(saleReturns)
-        .where(eq(saleReturns.clientMutationId, d.clientMutationId))
-        .limit(1);
-      if (existingRet.length > 0) {
-        res.status(200).json({ saleReturn: existingRet[0], duplicate: true });
-        return;
-      }
-    }
-
     const result = await db.transaction(async (tx) => {
-      const [inv] = await tx
-        .select()
-        .from(invoices)
-        .where(eq(invoices.id, id))
-        .for('update')
-        .limit(1);
-      if (!inv) return { error: 'Invoice not found.', status: 404 as const };
+      const [inv] = await tx.select().from(invoices).where(eq(invoices.id, id)).for('update').limit(1);
+      if (!inv) throw new BusinessRuleError('Invoice not found.', 404);
+      if (d.clientMutationId) {
+        const [existing] = await tx
+          .select()
+          .from(saleReturns)
+          .where(eq(saleReturns.clientMutationId, d.clientMutationId))
+          .limit(1);
+        if (existing) return { saleReturn: existing, invoiceNumber: inv.invoiceNumber, refundPaidUgx: 0, duplicate: true };
+      }
       if (inv.status === 'void' || inv.isReversed) {
-        return { error: 'Cannot process a return against a voided or reversed invoice.', status: 409 as const };
+        throw new BusinessRuleError('This invoice has already been cancelled or fully returned.');
       }
 
-      const priorReturns = await tx
-        .select({ refundAmountUgx: saleReturns.refundAmountUgx })
-        .from(saleReturns)
-        .where(eq(saleReturns.invoiceId, id));
-      const priorRefunded = priorReturns.reduce((s, r) => s + (Number(r.refundAmountUgx) || 0), 0);
-      const refundTotal = d.items.reduce((sum, i) => sum + i.refundUgx, 0);
-      const invoiceTotal = Number(inv.totalUgx) || 0;
-      if (priorRefunded + refundTotal > invoiceTotal + 0.01) {
-        return {
-          error: `Refund total (UGX ${refundTotal.toLocaleString()}) exceeds remaining refundable amount (UGX ${Math.max(0, invoiceTotal - priorRefunded).toLocaleString()}).`,
-          status: 409 as const,
-        };
+      const sold = await tx.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id));
+      const earlier = (
+        await tx.select({ itemsJson: saleReturns.itemsJson }).from(saleReturns).where(eq(saleReturns.invoiceId, id))
+      ).flatMap((r) => r.itemsJson);
+      const creditedBefore = await returnedValue(tx, id);
+      const invoiceTotal = Number(inv.totalUgx);
+      // Spreads an order discount (and any tax) evenly over the lines.
+      const chargedShare = Number(inv.subtotalUgx) > 0 ? invoiceTotal / Number(inv.subtotalUgx) : 1;
+
+      const requested = new Map<number, number>();
+      for (const item of d.items) {
+        requested.set(item.invoiceItemId, (requested.get(item.invoiceItemId) ?? 0) + item.quantity);
       }
+      const lines = [...requested].map(([invoiceItemId, quantity]) => {
+        const item = sold.find((s) => s.id === invoiceItemId);
+        if (!item) throw new BusinessRuleError('One of the items is not on this invoice.', 400);
+        const returnedQty = earlier
+          .filter((e) =>
+            e.invoiceItemId
+              ? e.invoiceItemId === item.id
+              : e.productId === item.productId && (e.batchId ?? null) === item.batchId,
+          )
+          .reduce((sum, e) => sum + e.quantity, 0);
+        if (quantity > item.quantity - returnedQty) {
+          throw new BusinessRuleError(
+            `Only ${Math.max(0, item.quantity - returnedQty)} of ${item.description} can still be returned.`,
+          );
+        }
+        return {
+          item,
+          quantity,
+          refundUgx: Math.round((Number(item.lineTotalUgx) / item.quantity) * quantity * chargedShare),
+        };
+      });
+
+      const totalQtySold = sold.reduce((s, i) => s + i.quantity, 0);
+      const totalQtyBack =
+        earlier.reduce((s, e) => s + e.quantity, 0) + lines.reduce((s, l) => s + l.quantity, 0);
+      const fullyReturned = totalQtyBack >= totalQtySold;
+      const creditUgx = fullyReturned
+        ? Math.max(0, invoiceTotal - creditedBefore)
+        : Math.min(
+            lines.reduce((s, l) => s + l.refundUgx, 0),
+            Math.max(0, invoiceTotal - creditedBefore),
+          );
 
       const returnNumber = makeCode('RET');
-
       const [created] = await tx
         .insert(saleReturns)
         .values({
@@ -1784,106 +1803,91 @@ router.post('/pos/invoices/:id/return', requireAuth, requirePermission(['pos.tra
           returnDate: todayIso(),
           reason: d.reason,
           refundMethod: d.refundMethod,
-          refundAmountUgx: String(refundTotal),
-          processedByUserId: req.appUser?.id ?? null,
-          processedByName: staffName,
+          refundAmountUgx: String(creditUgx),
+          processedByUserId: actor.id,
+          processedByName: actor.name,
           restocked: d.restock,
-          itemsJson: d.items.map((i) => ({
-            productId: i.productId ?? null,
-            batchId: i.batchId ?? null,
-            description: i.description,
-            quantity: i.quantity,
-            refundUgx: i.refundUgx,
+          itemsJson: lines.map((l) => ({
+            invoiceItemId: l.item.id,
+            productId: l.item.productId,
+            batchId: l.item.batchId,
+            description: l.item.description,
+            quantity: l.quantity,
+            refundUgx: l.refundUgx,
           })),
         })
         .returning();
 
       if (d.restock) {
-        const sortedItems = [...d.items].sort((a, b) => (a.productId ?? 0) - (b.productId ?? 0));
-        for (const item of sortedItems) {
-          if (!item.productId) continue;
-          const [prod] = await tx
-            .select()
-            .from(products)
-            .where(eq(products.id, item.productId))
-            .for('update')
-            .limit(1);
-          if (!prod) continue;
-          const [updatedProd] = await tx
-            .update(products)
-            .set({ stockQty: sql`${products.stockQty} + ${item.quantity}`, updatedAt: new Date() })
-            .where(eq(products.id, prod.id))
-            .returning({ stockQty: products.stockQty });
-          if (item.batchId) {
-            await tx
-              .update(productBatches)
-              .set({ quantityRemaining: sql`${productBatches.quantityRemaining} + ${item.quantity}`, updatedAt: new Date() })
-              .where(eq(productBatches.id, item.batchId));
-          }
-          await tx.insert(stockTransactions).values({
-            productId: prod.id,
-            batchId: item.batchId ?? null,
-            transactionType: 'return',
-            quantityChange: item.quantity,
-            balanceAfter: updatedProd.stockQty,
-            unitCostUgx: prod.costPriceUgx,
+        for (const l of [...lines].sort((a, b) => (a.item.productId ?? 0) - (b.item.productId ?? 0))) {
+          if (!l.item.productId) continue;
+          await restock(tx, {
+            productId: l.item.productId,
+            batchId: l.item.batchId,
+            quantity: l.quantity,
             reason: `Customer return (${d.reason})`,
             reference: returnNumber,
-            notes: `Refund from ${inv.invoiceNumber}`,
-            recordedByUserId: req.appUser?.id ?? null,
+            notes: `From ${inv.invoiceNumber}`,
+            actorId: actor.id,
           });
         }
       }
 
-      // Record an auditable negative payment reversal when verified payments exist for this invoice
-      const currentPaid = Number(inv.amountPaidUgx) || 0;
-      const reversibleRefund = Math.min(refundTotal, Math.max(0, currentPaid));
-      if (reversibleRefund > 0) {
-        const methodForLedger = d.refundMethod === 'store_credit' ? 'credit' : d.refundMethod;
+      const stillDue = Math.max(0, invoiceTotal - creditedBefore - creditUgx);
+      const refundPaidUgx = Math.max(0, Number(inv.amountPaidUgx) - stillDue);
+      if (refundPaidUgx > 0) {
         await tx.insert(payments).values({
           paymentNumber: makeCode('REF'),
           invoiceId: id,
           customerId: inv.customerId,
           paymentDate: todayIso(),
-          amountUgx: String(-reversibleRefund),
-          paymentMethod: methodForLedger,
+          amountUgx: String(-refundPaidUgx),
+          paymentMethod: d.refundMethod === 'store_credit' ? 'credit' : d.refundMethod,
           reference: returnNumber,
           verificationStatus: 'verified',
-          verifiedByUserId: req.appUser?.id ?? null,
-          verifiedByName: staffName,
+          verifiedByUserId: actor.id,
+          verifiedByName: actor.name,
           verifiedAt: new Date(),
           isReversal: true,
           reversalReason: `Refund ${returnNumber}: ${d.reason}`,
-          recordedByUserId: req.appUser?.id ?? null,
-          recordedByName: staffName,
-          notes: `Return reversal against ${inv.invoiceNumber}`,
+          recordedByUserId: actor.id,
+          recordedByName: actor.name,
+          notes: `Refund against ${inv.invoiceNumber}`,
         });
-        await recalculateInvoiceTotals(tx, id);
+        if (d.refundMethod === 'cash') {
+          await postCashToTill(tx, {
+            amountUgx: refundPaidUgx,
+            direction: 'out',
+            movementType: 'refund',
+            reference: returnNumber,
+            reason: `Cash refund for ${inv.invoiceNumber}`,
+            actor,
+          });
+        }
       }
-
-      if (priorRefunded + refundTotal >= invoiceTotal) {
-        await tx.update(invoices).set({ status: 'void', updatedAt: new Date() }).where(eq(invoices.id, id));
+      if (fullyReturned) {
+        await tx.update(invoices).set({ status: 'void' }).where(eq(invoices.id, id));
       }
-
-      return { saleReturn: created, invoiceNumber: inv.invoiceNumber, status: 201 as const };
+      await recalculateInvoiceTotals(tx, id);
+      return { saleReturn: created, invoiceNumber: inv.invoiceNumber, refundPaidUgx, duplicate: false };
     });
 
-    if ('error' in result) {
-      res.status(result.status).json({ error: result.error });
+    if (!result.duplicate) {
+      await logActivity({
+        userId: actor.id,
+        actorName: actor.name,
+        action: 'sale_return',
+        entityType: 'sale_return',
+        entityId: result.saleReturn.id,
+        summary: `Return ${result.saleReturn.returnNumber} for ${result.invoiceNumber} (value UGX ${Number(result.saleReturn.refundAmountUgx).toLocaleString()}, paid back UGX ${result.refundPaidUgx.toLocaleString()})`,
+      });
+    }
+    res.status(result.duplicate ? 200 : 201).json(result);
+  } catch (err) {
+    if (err instanceof BusinessRuleError) {
+      res.status(err.httpStatus).json({ error: err.message });
       return;
     }
-
-    await logActivity({
-      userId: req.appUser?.id,
-      actorName: staffName,
-      action: 'sale_return',
-      entityType: 'sale_return',
-      entityId: result.saleReturn.id,
-      summary: `Return ${result.saleReturn.returnNumber} for ${result.invoiceNumber} (UGX ${Number(result.saleReturn.refundAmountUgx).toLocaleString()})`,
-    });
-
-    res.status(201).json({ saleReturn: result.saleReturn });
-  } catch (err) {
     console.error('Failed to process return:', err);
     res.status(500).json({ error: 'Unable to process sale return.' });
   }

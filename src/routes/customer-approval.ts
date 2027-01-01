@@ -34,7 +34,7 @@ export function normalizePhone(raw: string): string {
   return digits;
 }
 
-function parseId(raw: string | undefined): number | null {
+function parseId(raw: string | string[] | undefined): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }

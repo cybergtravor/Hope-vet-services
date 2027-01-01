@@ -8,12 +8,14 @@
  *   so devices never cache unauthorized clinical, pharmacy, or financial records.
  * - Queued file uploads allow only JPEG/PNG/WebP/PDF up to 2 MB (`MAX_UPLOAD_BYTES`).
  */
+import { recordStockMovement, stockAdjustSchema } from './pharmacy-pos.ts';
+import { UPLOADS_DIR } from '../server/config.ts';
+import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { Router } from 'express';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
@@ -42,9 +44,6 @@ import {
 import { requireAuth, requirePermission, type AuthRequest, type AuthUserRecord } from '../middleware/auth.ts';
 import { hasValidFileSignature } from '../lib/upload-security.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const UPLOADS_ROOT = path.resolve(__dirname, '..', '..', 'uploads');
 
 const router = Router();
 
@@ -65,51 +64,39 @@ function hasPerm(user: AuthUserRecord, perm: string | string[]): boolean {
 }
 
 function generateBookingRef(prefix: string): string {
-  const compact = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const compact = clinicToday().replace(/-/g, '');
   return `${prefix}-${compact}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
 }
 
-export async function resolveServerIdByMutation(
-  entity: 'customers' | 'farms' | 'animals' | 'consultations' | 'service_requests',
-  mutationId?: string | null,
-): Promise<number | null> {
-  if (!mutationId || mutationId.length < 8) return null;
-  if (entity === 'customers') {
-    const [row] = await db
-      .select({ id: customers.id })
-      .from(customers)
-      .where(eq(customers.clientMutationId, mutationId))
-      .limit(1);
-    return row?.id ?? null;
-  }
-  if (entity === 'farms') {
-    const [row] = await db
-      .select({ id: farms.id })
-      .from(farms)
-      .where(eq(farms.clientMutationId, mutationId))
-      .limit(1);
-    return row?.id ?? null;
-  }
-  if (entity === 'animals') {
-    const [row] = await db
-      .select({ id: animals.id })
-      .from(animals)
-      .where(eq(animals.clientMutationId, mutationId))
-      .limit(1);
-    return row?.id ?? null;
-  }
-  if (entity === 'consultations') {
-    const [row] = await db
-      .select({ id: consultations.id })
-      .from(consultations)
-      .where(eq(consultations.clientMutationId, mutationId))
-      .limit(1);
-    return row?.id ?? null;
-  }
+/** Tables whose offline-created rows can be found again by the device's mutation ID. */
+const MUTATION_TABLES = {
+  service_requests: serviceRequests,
+  appointments,
+  customers,
+  expenses,
+  animals,
+  farms,
+  consultations,
+  prescriptions,
+  vaccinations,
+  dewormings,
+  surgeries,
+  stock_transactions: stockTransactions,
+  invoices,
+  sales: invoices,
+  payments,
+  farm_visits: farmVisits,
+  herd_events: herdEvents,
+  follow_ups: followUpVisits,
+};
+
+export async function resolveServerIdByMutation(entity: string, mutationId?: string | null): Promise<number | null> {
+  const table = MUTATION_TABLES[entity as keyof typeof MUTATION_TABLES];
+  if (!table || !mutationId || mutationId.length < 8) return null;
   const [row] = await db
-    .select({ id: serviceRequests.id })
-    .from(serviceRequests)
-    .where(eq(serviceRequests.clientMutationId, mutationId))
+    .select({ id: table.id })
+    .from(table)
+    .where(eq(table.clientMutationId, mutationId))
     .limit(1);
   return row?.id ?? null;
 }
@@ -265,36 +252,13 @@ export async function handleOfflineFarmVisitCreate(params: {
   return { status: 'applied', serverId: created.id };
 }
 
-const offlineStockTxSchema = z.object({
-  productId: z.number().int().positive(),
-  batchId: z.number().int().positive().nullable().optional(),
-  transactionType: z.enum([
-    'purchase',
-    'sale',
-    'dispensed',
-    'adjustment',
-    'expired',
-    'return',
-    'transfer',
-    'damaged',
-    'stocktake',
-  ]),
-  quantityChange: z.number().int().refine((v) => v !== 0, 'Quantity change must be non-zero'),
-  unitCostUgx: z.union([z.number().nonnegative(), z.string()]).nullable().optional(),
-  fromLocation: z.string().trim().max(120).nullable().optional(),
-  toLocation: z.string().trim().max(120).nullable().optional(),
-  reason: z.string().trim().max(300).nullable().optional(),
-  reference: z.string().trim().max(120).nullable().optional(),
-  notes: z.string().trim().max(1000).nullable().optional(),
-});
-
 export async function handleOfflineStockTransactionCreate(params: {
   clientMutationId: string;
   deviceId: string;
   user: AuthUserRecord;
   payload: Record<string, unknown>;
 }): Promise<{ status: 'applied' | 'duplicate' | 'conflict' | 'error'; message?: string; serverId?: number }> {
-  if (!hasPerm(params.user, ['inventory.manage', 'pharmacy.manage', 'pos.transact'])) {
+  if (!hasPerm(params.user, ['inventory.manage', 'pharmacy.manage'])) {
     return { status: 'error', message: 'Insufficient permission to record stock movements.' };
   }
   const existing = await db
@@ -305,91 +269,30 @@ export async function handleOfflineStockTransactionCreate(params: {
   if (existing.length > 0) {
     return { status: 'duplicate', serverId: existing[0].id };
   }
-  const parsed = offlineStockTxSchema.safeParse(params.payload);
+  // `quantityChange` comes from devices that queued the movement with an earlier app version.
+  const parsed = stockAdjustSchema.safeParse({
+    ...params.payload,
+    quantity: params.payload['quantity'] ?? params.payload['quantityChange'],
+  });
   if (!parsed.success) {
     return { status: 'error', message: 'Invalid stock movement record.' };
   }
 
-  const outcome = await db.transaction(async (tx) => {
-    const [prod] = await tx
-      .select()
-      .from(products)
-      .where(eq(products.id, parsed.data.productId))
-      .for('update')
-      .limit(1);
-    if (!prod) {
-      return { status: 'error' as const, message: 'Product not found on server.' };
-    }
-    const [updatedProd] = await tx
-      .update(products)
-      .set({
-        stockQty: sql`${products.stockQty} + ${parsed.data.quantityChange}`,
-        updatedAt: new Date(),
-      })
-      .where(eq(products.id, prod.id))
-      .returning({ stockQty: products.stockQty });
-    const newBalance = updatedProd.stockQty;
-    const isNegativeStock = newBalance < 0;
-
-    if (parsed.data.batchId) {
-      await tx
-        .select({ id: productBatches.id })
-        .from(productBatches)
-        .where(eq(productBatches.id, parsed.data.batchId))
-        .for('update')
-        .limit(1);
-      await tx
-        .update(productBatches)
-        .set({
-          quantityRemaining: sql`${productBatches.quantityRemaining} + ${parsed.data.quantityChange}`,
-          updatedAt: new Date(),
-        })
-        .where(eq(productBatches.id, parsed.data.batchId));
-    }
-
-    const [created] = await tx
-      .insert(stockTransactions)
-      .values({
-        clientMutationId: params.clientMutationId,
-        productId: prod.id,
-        batchId: parsed.data.batchId ?? null,
-        transactionType: parsed.data.transactionType,
-        quantityChange: parsed.data.quantityChange,
-        balanceAfter: newBalance,
-        unitCostUgx:
-          parsed.data.unitCostUgx !== null && parsed.data.unitCostUgx !== undefined
-            ? String(parsed.data.unitCostUgx)
-            : null,
-        fromLocation: parsed.data.fromLocation ?? null,
-        toLocation: parsed.data.toLocation ?? null,
-        reason: parsed.data.reason ?? 'Offline stock movement',
-        reference: parsed.data.reference ?? null,
-        notes: isNegativeStock
-          ? `${parsed.data.notes ?? ''} [Reconciliation alert: negative stock ${newBalance}]`.trim()
-          : parsed.data.notes ?? null,
-        recordedByUserId: params.user.id,
-      })
-      .returning();
-
-    return {
-      status: isNegativeStock ? ('conflict' as const) : ('applied' as const),
-      serverId: created.id,
-      message: isNegativeStock
-        ? `Stock movement logged via ledger, but ${prod.name} balance dropped to ${newBalance}. Review stock count.`
-        : undefined,
-    };
-  });
-
+  const outcome = await recordStockMovement(parsed.data, params.user.id, params.clientMutationId);
+  const result =
+    'error' in outcome
+      ? { status: 'error' as const, message: `${outcome.error} Count the shelf and enter it again.` }
+      : { status: 'applied' as const, serverId: outcome.movement.id };
   await db.insert(syncLogs).values({
     clientMutationId: params.clientMutationId,
     deviceId: params.deviceId,
     userId: params.user.id,
     entityType: 'stock_transactions',
     operation: 'create',
-    status: outcome.status,
-    details: { message: outcome.message ?? null },
+    status: result.status,
+    details: { message: 'message' in result ? result.message : null },
   });
-  return outcome;
+  return result;
 }
 
 const staffApptOfflineSchema = z.object({
@@ -583,7 +486,7 @@ router.get('/sync/pull', requireAuth, async (req: AuthRequest, res) => {
       scopeNotes.push('animals (active summary, max 200)');
     }
 
-    if (hasPerm(user, ['appointments.view', 'dashboard.view'])) {
+    if (hasPerm(user, 'appointments.view')) {
       payload['appointments'] = await db
         .select()
         .from(appointments)
@@ -733,10 +636,9 @@ router.post('/sync/upload-file', requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
-    fs.mkdirSync(UPLOADS_ROOT, { recursive: true });
-    const safeFileName = `${crypto.randomUUID()}${ext}`;
-    const fullPath = path.resolve(UPLOADS_ROOT, safeFileName);
-    if (!fullPath.startsWith(`${UPLOADS_ROOT}${path.sep}`)) {
+    const safeFileName = `hv-off-${crypto.randomUUID()}${ext}`;
+    const fullPath = path.resolve(UPLOADS_DIR, safeFileName);
+    if (!fullPath.startsWith(`${UPLOADS_DIR}${path.sep}`)) {
       res.status(400).json({ error: 'Invalid file destination.' });
       return;
     }

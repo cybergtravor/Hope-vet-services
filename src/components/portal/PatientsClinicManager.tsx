@@ -4,6 +4,7 @@
  * (with offline queue support via `queueOfflineMutation`), adding custom species,
  * generating QR codes, and opening individual `AnimalProfileView` records.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { AlertTriangle, Plus, Printer, QrCode, Search, X } from 'lucide-react';
@@ -69,7 +70,7 @@ export function PatientsClinicManager({
   const [photoUrl, setPhotoUrl] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [farmId, setFarmId] = useState('');
-  const [registrationDate, setRegistrationDate] = useState(new Date().toISOString().slice(0, 10));
+  const [registrationDate, setRegistrationDate] = useState(clinicToday());
   const [isGroupOrFlock, setIsGroupOrFlock] = useState(false);
   const [headCount, setHeadCount] = useState('1');
   const [allergies, setAllergies] = useState('');

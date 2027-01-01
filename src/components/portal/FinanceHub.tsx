@@ -4,6 +4,7 @@
  * customer payments, electronic payment verification (`mtn_momo`, `airtel_money`, `bank`,
  * `card`), printable receipts, and offline payment queueing.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -52,7 +53,7 @@ const ELECTRONIC_METHODS = new Set(['mtn_momo', 'airtel_money', 'bank', 'card'])
 const REVENUE_LABEL_MAP = new Map<string, string>(REVENUE_STREAMS.map((r) => [r.key, r.label]));
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 interface DraftLineItem {

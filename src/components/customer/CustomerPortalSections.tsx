@@ -5,6 +5,7 @@
  * - `CustomerShopView`: Browse approved public veterinary shop products.
  * - `CustomerFinanceView`: Read-only view of personal invoices, payment verification statuses, and outstanding UGX balance.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -23,7 +24,6 @@ import {
   Receipt,
   Search,
   ShoppingBag,
-  Syringe,
   Upload,
   WifiOff,
   X,
@@ -66,7 +66,7 @@ const METHOD_LABELS: Record<string, string> = {
 };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 // ============================================================

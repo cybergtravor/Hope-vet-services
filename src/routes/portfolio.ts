@@ -10,6 +10,7 @@
  * Privacy invariant: Case studies MUST remain hidden unless BOTH `customer_consent`
  * and `is_published` are `true`.
  */
+import { UPLOADS_DIR } from '../server/config.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -30,8 +31,6 @@ import { hasValidFileSignature } from '../lib/upload-security.ts';
 const router = Router();
 const requireCms = requireRole(['admin', 'veterinarian']);
 
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 function safeImageUrl(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -181,7 +180,7 @@ router.post('/admin/uploads/image', requireAuth, requireCms, (req, res) => {
     return;
   }
 
-  const filename = `hv-${crypto.randomUUID()}.${ext}`;
+  const filename = `hv-web-${crypto.randomUUID()}.${ext}`;
   const fullPath = path.join(UPLOADS_DIR, path.basename(filename));
   try {
     fs.writeFileSync(fullPath, buffer);

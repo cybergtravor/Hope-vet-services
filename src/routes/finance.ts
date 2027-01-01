@@ -9,9 +9,19 @@
  * - Electronic payment methods (`mtn_momo`, `airtel_money`, `bank`, `card`) start as
  *   `verification_status = 'unverified'` until an authorized staff member confirms receipt.
  */
+import {
+  BusinessRuleError,
+  periodTotals,
+  postCashToTill,
+  recalculateInvoiceTotals,
+  returnedLines,
+  returnedValue,
+  unwindInvoice,
+} from '../services/sales-ledger.ts';
+import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
-import express from 'express';
-import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import express, { type Response } from 'express';
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { safeCreateNotification } from '../lib/notifications.ts';
@@ -28,7 +38,6 @@ import {
   payments,
   prescriptions,
   products,
-  saleReturns,
   staffActivityLogs,
   supplierPayments,
   suppliers,
@@ -37,6 +46,13 @@ import { requireAuth, requirePermission, type AuthRequest } from '../middleware/
 import { REVENUE_STREAMS } from '../types/domain.ts';
 
 const router = express.Router();
+
+/** Sends an expected business error as its own status; returns false for anything else. */
+function sendRuleError(res: Response, err: unknown): boolean {
+  if (!(err instanceof BusinessRuleError)) return false;
+  res.status(err.httpStatus).json({ error: err.message });
+  return true;
+}
 
 export const DEFAULT_EXPENSE_CATEGORIES = [
   { slug: 'rent', name: 'Rent' },
@@ -55,10 +71,10 @@ const REVENUE_STREAM_KEYS = REVENUE_STREAMS.map((r) => r.key) as [string, ...str
 const REVENUE_LABEL_MAP = new Map<string, string>(REVENUE_STREAMS.map((r) => [r.key, r.label]));
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
-function parseId(raw: string | undefined): number | null {
+function parseId(raw: string | string[] | undefined): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
@@ -134,54 +150,6 @@ export function inferRevenueStreamFromCategory(cat: string): string {
   return 'shop_sales';
 }
 
-/**
- * Recalculates an invoice's `amountPaidUgx`, `outstandingUgx`, and `status` strictly
- * from `payments` rows whose `verificationStatus === 'verified'` (including verified
- * negative reversal rows). Locks the invoice row with FOR UPDATE so concurrent payment
- * verifications or reversals never leave stale balances.
- */
-export async function recalculateInvoiceTotals(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  invoiceId: number,
-): Promise<{ amountPaidUgx: number; outstandingUgx: number; status: 'unpaid' | 'partial' | 'paid' | 'void' } | null> {
-  const [inv] = await tx
-    .select()
-    .from(invoices)
-    .where(eq(invoices.id, invoiceId))
-    .for('update')
-    .limit(1);
-  if (!inv) return null;
-  if (inv.isReversed || inv.status === 'void') {
-    return {
-      amountPaidUgx: Number(inv.amountPaidUgx) || 0,
-      outstandingUgx: 0,
-      status: 'void',
-    };
-  }
-  const verifiedRows = await tx
-    .select({ amountUgx: payments.amountUgx })
-    .from(payments)
-    .where(and(eq(payments.invoiceId, invoiceId), eq(payments.verificationStatus, 'verified')));
-  const sumVerified = verifiedRows.reduce((s, r) => s + (Number(r.amountUgx) || 0), 0);
-  const amountPaidUgx = Math.max(0, sumVerified);
-  const total = Number(inv.totalUgx) || 0;
-  const outstandingUgx = Math.max(0, total - amountPaidUgx);
-  const status: 'unpaid' | 'partial' | 'paid' =
-    amountPaidUgx >= total && total > 0 ? 'paid' : amountPaidUgx > 0 ? 'partial' : 'unpaid';
-
-  await tx
-    .update(invoices)
-    .set({
-      amountPaidUgx: String(amountPaidUgx),
-      outstandingUgx: String(outstandingUgx),
-      status,
-      updatedAt: new Date(),
-    })
-    .where(eq(invoices.id, invoiceId));
-
-  return { amountPaidUgx, outstandingUgx, status };
-}
-
 // --- Expense Categories ---
 router.get('/finance/expense-categories', requireAuth, requirePermission(['expenses.view', 'finance.view']), async (_req, res) => {
   try {
@@ -242,6 +210,24 @@ export const financeExpenseSchema = z.object({
   isOffline: z.boolean().optional().default(false),
 });
 
+/** Saves an expense; cash paid out also leaves the till. */
+export async function recordExpense(values: typeof expenses.$inferInsert) {
+  return db.transaction(async (tx) => {
+    const [created] = await tx.insert(expenses).values(values).returning();
+    if (created.paymentMethod === 'cash' && created.recordedByUserId) {
+      await postCashToTill(tx, {
+        amountUgx: Number(created.amountUgx),
+        direction: 'out',
+        movementType: 'expense',
+        reference: created.referenceNumber ?? `EXP-${created.id}`,
+        reason: created.description,
+        actor: { id: created.recordedByUserId, name: created.recordedByName ?? 'Staff' },
+      });
+    }
+    return created;
+  });
+}
+
 router.get('/finance/expenses', requireAuth, requirePermission(['expenses.view', 'finance.view']), async (_req, res) => {
   try {
     const rows = await db.select().from(expenses).orderBy(desc(expenses.expenseDate), desc(expenses.createdAt)).limit(200);
@@ -275,24 +261,21 @@ router.post('/finance/expenses', requireAuth, requirePermission(['expenses.manag
     // Electronic payment methods ALWAYS start unverified until confirmed by provider or authorised staff.
     const verificationStatus = ELECTRONIC_METHODS.has(d.paymentMethod) ? 'unverified' : 'verified';
 
-    const [created] = await db
-      .insert(expenses)
-      .values({
-        clientMutationId: d.clientMutationId || null,
-        referenceNumber: makeCode('EXP'),
-        expenseDate: d.expenseDate || todayIso(),
-        category: d.category,
-        payee: d.payee || null,
-        description: d.description,
-        amountUgx: String(amountNum),
-        paymentMethod: d.paymentMethod,
-        paymentReference: d.paymentReference || null,
-        verificationStatus,
-        isOffline: d.isOffline,
-        recordedByName: actorLabel(req),
-        recordedByUserId: req.appUser?.id ?? null,
-      })
-      .returning();
+    const created = await recordExpense({
+      clientMutationId: d.clientMutationId || null,
+      referenceNumber: makeCode('EXP'),
+      expenseDate: d.expenseDate || todayIso(),
+      category: d.category,
+      payee: d.payee || null,
+      description: d.description,
+      amountUgx: String(amountNum),
+      paymentMethod: d.paymentMethod,
+      paymentReference: d.paymentReference || null,
+      verificationStatus,
+      isOffline: d.isOffline,
+      recordedByName: actorLabel(req),
+      recordedByUserId: req.appUser?.id ?? null,
+      });
 
     await logAudit({
       userId: req.appUser?.id,
@@ -321,10 +304,16 @@ router.patch('/finance/expenses/:id/verify', requireAuth, requirePermission('fin
     const [updated] = await db
       .update(expenses)
       .set({ verificationStatus: parsed.data.status })
-      .where(and(eq(expenses.id, id), eq(expenses.isReversal, false)))
+      .where(
+        and(
+          eq(expenses.id, id),
+          eq(expenses.isReversal, false),
+          sql`not exists (select 1 from expenses r where r.reversed_expense_id = ${id})`,
+        ),
+      )
       .returning();
     if (!updated) {
-      res.status(404).json({ error: 'Expense not found or is a reversal.' });
+      res.status(404).json({ error: 'This expense was not found or has been reversed.' });
       return;
     }
     await logAudit({
@@ -351,9 +340,12 @@ router.post('/finance/expenses/:id/reverse', requireAuth, requirePermission(['ex
   }
   try {
     const result = await db.transaction(async (tx) => {
-      const [orig] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
+      const [orig] = await tx.select().from(expenses).where(eq(expenses.id, id)).for('update').limit(1);
       if (!orig) return { error: 'Expense not found.', status: 404 as const };
       if (orig.isReversal) return { error: 'Reversal entries cannot be reversed again.', status: 409 as const };
+      if (orig.verificationStatus === 'rejected') {
+        return { error: 'This expense was rejected, so there is nothing to reverse.', status: 409 as const };
+      }
       const already = await tx.select({ id: expenses.id }).from(expenses).where(eq(expenses.reversedExpenseId, id)).limit(1);
       if (already.length > 0) return { error: 'This expense has already been reversed.', status: 409 as const };
 
@@ -376,6 +368,16 @@ router.post('/finance/expenses/:id/reverse', requireAuth, requirePermission(['ex
           recordedByUserId: req.appUser?.id ?? null,
         })
         .returning();
+      if (orig.paymentMethod === 'cash') {
+        await postCashToTill(tx, {
+          amountUgx: Number(orig.amountUgx),
+          direction: 'in',
+          movementType: 'adjustment',
+          reference: rev.referenceNumber ?? `EXPREV-${rev.id}`,
+          reason: `Cash returned: ${parsed.data.reason}`,
+          actor: { id: req.appUser!.id, name: actorLabel(req) },
+        });
+      }
       return { reversal: rev, status: 201 as const };
     });
     if ('error' in result) {
@@ -555,6 +557,16 @@ export async function createServiceInvoice(params: {
           ? `Pending verification — initial electronic payment for ${inv.invoiceNumber}`
           : `Initial payment for ${inv.invoiceNumber}`,
       });
+      if (d.paymentMethod === 'cash') {
+        await postCashToTill(tx, {
+          amountUgx: tenderedPay,
+          direction: 'in',
+          movementType: 'cash_in',
+          reference: inv.invoiceNumber,
+          reason: 'Cash received with invoice',
+          actor: { id: user.id, name: staffName },
+        });
+      }
     }
 
     return { invoice: inv, duplicate: false, pendingVerification: isElectronic && tenderedPay > 0, status: 201 as const };
@@ -614,14 +626,7 @@ router.get('/finance/invoices', requireAuth, requirePermission(['finance.view', 
     }
 
     res.json({
-      invoices: invRows.map((inv) => {
-        const computedOut = Math.max(0, Number(inv.totalUgx) - Number(inv.amountPaidUgx));
-        return {
-          ...inv,
-          outstandingUgx: inv.status === 'void' || inv.isReversed ? '0' : String(computedOut),
-          items: itemsMap.get(inv.id) ?? [],
-        };
-      }),
+      invoices: invRows.map((inv) => ({ ...inv, items: itemsMap.get(inv.id) ?? [] })),
     });
   } catch (err) {
     console.error('Failed to load finance invoices:', err);
@@ -726,7 +731,14 @@ router.post(
         const rxRows = await tx
           .select()
           .from(prescriptions)
-          .where(and(eq(prescriptions.consultationId, consultationId), sql`${prescriptions.status} <> 'cancelled'`));
+          .where(
+            and(
+              eq(prescriptions.consultationId, consultationId),
+              // An amended prescription was replaced by a newer one, and a counter sale is already billed.
+              inArray(prescriptions.status, ['pending', 'dispensed']),
+              isNull(prescriptions.invoiceId),
+            ),
+          );
 
         const lines: Array<{
           productId: number | null;
@@ -825,6 +837,12 @@ router.post(
           });
         }
 
+        if (rxRows.length > 0) {
+          await tx
+            .update(prescriptions)
+            .set({ invoiceId: inv.id })
+            .where(inArray(prescriptions.id, rxRows.map((rx) => rx.id)));
+        }
         return { invoice: inv, duplicate: false, status: 201 as const };
       });
 
@@ -877,10 +895,18 @@ router.post('/finance/invoices/:id/reverse', requireAuth, requirePermission('fin
   const staffName = actorLabel(req);
   try {
     const result = await db.transaction(async (tx) => {
-      const [orig] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+      const [orig] = await tx.select().from(invoices).where(eq(invoices.id, id)).for('update').limit(1);
       if (!orig) return { error: 'Invoice not found.', status: 404 as const };
       if (orig.isReversed) return { error: 'Invoice is already reversed.', status: 409 as const };
+      if (orig.status === 'void') {
+        return { error: 'Every item on this invoice has already been returned.', status: 409 as const };
+      }
 
+      await unwindInvoice(tx, orig, {
+        reason: parsed.data.reason,
+        actor: { id: req.appUser!.id, name: staffName },
+        makeCode,
+      });
       await tx
         .update(invoices)
         .set({
@@ -917,6 +943,7 @@ router.post('/finance/invoices/:id/reverse', requireAuth, requirePermission('fin
           notes: `Reversal credit note for ${orig.invoiceNumber}`,
         })
         .returning();
+      await recalculateInvoiceTotals(tx, id);
 
       return { reversal: creditNote, invoiceNumber: orig.invoiceNumber, status: 201 as const };
     });
@@ -947,7 +974,8 @@ export const paymentCreateSchema = z.object({
   customerId: z.number().int().positive().nullable().optional(),
   paymentDate: z.string().trim().min(8).max(20).optional(),
   amountUgx: z.number().positive().max(1000000000),
-  paymentMethod: z.enum(['cash', 'mtn_momo', 'airtel_money', 'bank', 'card', 'credit']),
+  // Owing money is not a payment, so credit is not accepted here.
+  paymentMethod: z.enum(['cash', 'mtn_momo', 'airtel_money', 'bank', 'card']),
   reference: z.string().trim().max(120).optional().nullable(),
   isOffline: z.boolean().optional().default(false),
   notes: z.string().trim().max(400).optional().nullable(),
@@ -968,6 +996,23 @@ export async function recordFinancialPayment(params: {
     if (d.clientMutationId) {
       const existing = await tx.select().from(payments).where(eq(payments.clientMutationId, d.clientMutationId)).limit(1);
       if (existing.length > 0) return { payment: existing[0], duplicate: true, status: 200 as const };
+    }
+
+    let customerId = d.customerId ?? null;
+    if (d.invoiceId) {
+      const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, d.invoiceId)).for('update').limit(1);
+      if (!invoice) return { error: 'That invoice was not found.', status: 404 as const };
+      if (invoice.status === 'void' || invoice.isReversed) {
+        return { error: `Invoice ${invoice.invoiceNumber} was cancelled and cannot be paid.`, status: 409 as const };
+      }
+      const owed = Number(invoice.totalUgx) - (await returnedValue(tx, invoice.id)) - Number(invoice.amountPaidUgx);
+      if (d.amountUgx > owed + 0.01) {
+        return {
+          error: `Invoice ${invoice.invoiceNumber} only has UGX ${Math.max(0, owed).toLocaleString()} left to pay.`,
+          status: 409 as const,
+        };
+      }
+      customerId = invoice.customerId ?? customerId;
     }
 
     // Prevent accidental duplicate active payment with same invoice + method + transaction reference.
@@ -999,7 +1044,7 @@ export async function recordFinancialPayment(params: {
         clientMutationId: d.clientMutationId || null,
         paymentNumber: makeCode('PAY'),
         invoiceId: d.invoiceId ?? null,
-        customerId: d.customerId ?? null,
+        customerId,
         paymentDate: d.paymentDate || todayIso(),
         amountUgx: String(d.amountUgx),
         paymentMethod: d.paymentMethod,
@@ -1018,6 +1063,16 @@ export async function recordFinancialPayment(params: {
     // Only verified payments reduce the invoice balance; unverified electronic payments stay pending.
     if (d.invoiceId && verificationStatus === 'verified') {
       await recalculateInvoiceTotals(tx, d.invoiceId);
+    }
+    if (created.paymentMethod === 'cash') {
+      await postCashToTill(tx, {
+        amountUgx: d.amountUgx,
+        direction: 'in',
+        movementType: 'cash_in',
+        reference: created.paymentNumber,
+        reason: 'Customer payment',
+        actor: { id: user.id, name: staffName },
+      });
     }
 
     return { payment: created, duplicate: false, status: 201 as const };
@@ -1121,6 +1176,12 @@ router.patch('/finance/payments/:id/verify', requireAuth, requirePermission('fin
       const [orig] = await tx.select().from(payments).where(eq(payments.id, id)).for('update').limit(1);
       if (!orig) return { error: 'Payment not found.', status: 404 as const };
       if (orig.isReversal) return { error: 'Reversal entries cannot be modified.', status: 409 as const };
+      const [reversal] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.reversedPaymentId, id))
+        .limit(1);
+      if (reversal) return { error: 'This payment has already been reversed.', status: 409 as const };
 
       const [updated] = await tx
         .update(payments)
@@ -1193,6 +1254,9 @@ router.post('/finance/payments/:id/reverse', requireAuth, requirePermission('fin
       if (orig.isReversal) return { error: 'Reversal payments cannot be reversed again.', status: 409 as const };
       const dup = await tx.select({ id: payments.id }).from(payments).where(eq(payments.reversedPaymentId, id)).limit(1);
       if (dup.length > 0) return { error: 'This payment has already been reversed.', status: 409 as const };
+      if (orig.verificationStatus !== 'verified') {
+        return { error: 'Only a verified payment can be reversed. Reject this one instead.', status: 409 as const };
+      }
 
       const [rev] = await tx
         .insert(payments)
@@ -1204,7 +1268,7 @@ router.post('/finance/payments/:id/reverse', requireAuth, requirePermission('fin
           amountUgx: String(-Math.abs(Number(orig.amountUgx))),
           paymentMethod: orig.paymentMethod,
           reference: orig.reference,
-          verificationStatus: orig.verificationStatus === 'verified' ? 'verified' : 'rejected',
+          verificationStatus: 'verified',
           verifiedByUserId: req.appUser?.id ?? null,
           verifiedByName: staffName,
           verifiedAt: new Date(),
@@ -1219,6 +1283,17 @@ router.post('/finance/payments/:id/reverse', requireAuth, requirePermission('fin
 
       if (orig.invoiceId) {
         await recalculateInvoiceTotals(tx, orig.invoiceId);
+      }
+
+      if (orig.paymentMethod === 'cash') {
+        await postCashToTill(tx, {
+          amountUgx: Number(orig.amountUgx),
+          direction: 'out',
+          movementType: 'refund',
+          reference: rev.paymentNumber,
+          reason: `Payment reversed: ${parsed.data.reason}`,
+          actor: { id: req.appUser!.id, name: staffName },
+        });
       }
 
       return { reversal: rev, paymentNumber: orig.paymentNumber, status: 201 as const };
@@ -1281,6 +1356,14 @@ router.post('/finance/cash-registers/open', requireAuth, requirePermission(['fin
   const staffName = actorLabel(req);
   try {
     const result = await db.transaction(async (tx) => {
+      const [alreadyOpen] = await tx
+        .select({ sessionCode: cashRegisters.sessionCode })
+        .from(cashRegisters)
+        .where(and(eq(cashRegisters.status, 'open'), eq(cashRegisters.cashierUserId, req.appUser!.id)))
+        .limit(1);
+      if (alreadyOpen) {
+        throw new BusinessRuleError(`You already have register ${alreadyOpen.sessionCode} open. Close it first.`);
+      }
       const [reg] = await tx
         .insert(cashRegisters)
         .values({
@@ -1317,6 +1400,7 @@ router.post('/finance/cash-registers/open', requireAuth, requirePermission(['fin
     });
     res.status(201).json({ register: result });
   } catch (err) {
+    if (sendRuleError(res, err)) return;
     console.error('Failed to open cash register:', err);
     res.status(500).json({ error: 'Unable to open cash register.' });
   }
@@ -1347,7 +1431,7 @@ export async function postCashMovement(params: {
         .limit(1);
       if (existing.length > 0) return { movement: existing[0], duplicate: true, status: 200 as const };
     }
-    const [reg] = await tx.select().from(cashRegisters).where(eq(cashRegisters.id, d.registerId)).limit(1);
+    const [reg] = await tx.select().from(cashRegisters).where(eq(cashRegisters.id, d.registerId)).for('update').limit(1);
     if (!reg) return { error: 'Cash register not found.', status: 404 as const };
     if (reg.status !== 'open') return { error: 'Cash register session is already closed.', status: 409 as const };
 
@@ -1367,7 +1451,7 @@ export async function postCashMovement(params: {
       .returning();
 
     const delta = d.direction === 'in' ? d.amountUgx : -d.amountUgx;
-    const nextExpected = Math.max(0, Number(reg.expectedClosingUgx) + delta);
+    const nextExpected = Number(reg.expectedClosingUgx) + delta;
     await tx
       .update(cashRegisters)
       .set({ expectedClosingUgx: String(nextExpected) })
@@ -1412,7 +1496,7 @@ router.post('/finance/cash-registers/:id/close', requireAuth, requirePermission(
   const staffName = actorLabel(req);
   try {
     const result = await db.transaction(async (tx) => {
-      const [reg] = await tx.select().from(cashRegisters).where(eq(cashRegisters.id, id)).limit(1);
+      const [reg] = await tx.select().from(cashRegisters).where(eq(cashRegisters.id, id)).for('update').limit(1);
       if (!reg) return { error: 'Register not found.', status: 404 as const };
       if (reg.status !== 'open') return { error: 'Register is already closed.', status: 409 as const };
 
@@ -1487,10 +1571,10 @@ router.patch('/finance/cash-registers/:id/reconcile', requireAuth, requirePermis
         reconciledByName: staffName,
         reconciledAt: new Date(),
       })
-      .where(eq(cashRegisters.id, id))
+      .where(and(eq(cashRegisters.id, id), eq(cashRegisters.status, 'closed')))
       .returning();
     if (!updated) {
-      res.status(404).json({ error: 'Register not found.' });
+      res.status(409).json({ error: 'Only a closed register can be reconciled.' });
       return;
     }
     res.json({ register: updated });
@@ -1514,7 +1598,9 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
         ? req.query['to']
         : today;
 
-    const [invRows, expRows, payRows, supPayRows, retRows, custRows, supRows] = await Promise.all([
+    const [totals, returned, invRows, expRows, payRows, supPayRows, custRows, supRows] = await Promise.all([
+      periodTotals(from, to),
+      returnedLines(from, to),
       db
         .select({
           id: invoices.id,
@@ -1527,6 +1613,7 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
           taxUgx: invoices.taxUgx,
           totalUgx: invoices.totalUgx,
           amountPaidUgx: invoices.amountPaidUgx,
+          outstandingUgx: invoices.outstandingUgx,
           status: invoices.status,
           isReversed: invoices.isReversed,
         })
@@ -1548,10 +1635,6 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
         .select()
         .from(supplierPayments)
         .where(and(gte(supplierPayments.paymentDate, from), lte(supplierPayments.paymentDate, to))),
-      db
-        .select()
-        .from(saleReturns)
-        .where(and(gte(saleReturns.returnDate, from), lte(saleReturns.returnDate, to))),
       db.select().from(customers).orderBy(customers.fullName),
       db.select().from(suppliers).orderBy(suppliers.name),
     ]);
@@ -1565,10 +1648,10 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
     const monthlyMap = new Map<string, { month: string; invoices: number; revenueUgx: number }>();
     const annualMap = new Map<string, { year: string; invoices: number; revenueUgx: number }>();
 
-    let totalRevenueUgx = 0;
+    // Sales exclude tax, which is owed to the revenue authority, and returns made in the period.
+    const totalRevenueUgx = totals.netSalesUgx;
     for (const inv of invRows) {
-      const total = Number(inv.totalUgx) || 0;
-      totalRevenueUgx += total;
+      const total = (Number(inv.totalUgx) || 0) - (Number(inv.taxUgx) || 0);
 
       const d = dailyMap.get(inv.issueDate) ?? { date: inv.issueDate, invoices: 0, revenueUgx: 0 };
       d.invoices += 1; d.revenueUgx += total; dailyMap.set(inv.issueDate, d);
@@ -1590,15 +1673,27 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
     const streamMap = new Map<string, number>();
     for (const s of REVENUE_STREAMS) streamMap.set(s.key, 0);
     let cogsUgx = 0;
+    // Share each invoice's order discount across its lines so the streams add up to the total.
+    const shareKept = new Map(
+      invRows.map((i) => {
+        const subtotal = Number(i.subtotalUgx) || 0;
+        return [i.id, subtotal > 0 ? (Number(i.totalUgx) - Number(i.taxUgx)) / subtotal : 1] as const;
+      }),
+    );
     for (const item of invItems) {
       const key = item.revenueStream || 'shop_sales';
-      streamMap.set(key, (streamMap.get(key) ?? 0) + (Number(item.lineTotalUgx) || 0));
+      const value = (Number(item.lineTotalUgx) || 0) * (shareKept.get(item.invoiceId) ?? 1);
+      streamMap.set(key, (streamMap.get(key) ?? 0) + value);
       cogsUgx += (Number(item.costPriceUgx) || 0) * (Number(item.quantity) || 0);
+    }
+    for (const line of returned) {
+      streamMap.set(line.stream, (streamMap.get(line.stream) ?? 0) - line.valueUgx);
+      cogsUgx -= line.costUgx;
     }
     const revenueByStream = REVENUE_STREAMS.map((s) => ({
       stream: s.key,
       label: s.label,
-      revenueUgx: streamMap.get(s.key) ?? 0,
+      revenueUgx: Math.round(streamMap.get(s.key) ?? 0),
     }));
     const grossProfitUgx = totalRevenueUgx - cogsUgx;
 
@@ -1619,12 +1714,16 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
     let totalCollectedUgx = 0;
     let unverifiedPaymentsUgx = 0;
     let rejectedPaymentsUgx = 0;
+    let refundsTotal = 0;
     for (const p of payRows) {
       const amt = Number(p.amountUgx) || 0;
       if (p.verificationStatus === 'rejected') {
         rejectedPaymentsUgx += amt;
         continue;
       }
+      // "Credit" rows are store credit, not money.
+      if (p.paymentMethod === 'credit') continue;
+      if (p.isReversal && p.verificationStatus === 'verified') refundsTotal += -amt;
       const cur = payMap.get(p.paymentMethod) ?? { method: p.paymentMethod, count: 0, verifiedUgx: 0, unverifiedUgx: 0, totalUgx: 0 };
       cur.count += 1;
       cur.totalUgx += amt;
@@ -1640,8 +1739,8 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
     const supPaidTotal = supPayRows
       .filter((r) => r.verificationStatus !== 'rejected')
       .reduce((s, r) => s + (Number(r.amountUgx) || 0), 0);
-    const refundsTotal = retRows.reduce((s, r) => s + (Number(r.refundAmountUgx) || 0), 0);
-    const totalOutUgx = totalExpensesUgx + supPaidTotal + refundsTotal;
+    // Collections are already net of refunds, so refunds are shown but not subtracted again.
+    const totalOutUgx = totalExpensesUgx + supPaidTotal;
 
     // Customer balances (all-time receivables per customer)
     const allCustInvs = await db
@@ -1649,30 +1748,32 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
         customerId: invoices.customerId,
         totalUgx: invoices.totalUgx,
         amountPaidUgx: invoices.amountPaidUgx,
+        outstandingUgx: invoices.outstandingUgx,
         status: invoices.status,
         isReversed: invoices.isReversed,
       })
       .from(invoices)
       .where(and(sql`${invoices.customerId} IS NOT NULL`, sql`${invoices.isReversed} = false`, sql`${invoices.status} <> 'void'`));
 
-    const custAgg = new Map<number, { invoicedUgx: number; paidUgx: number }>();
+    const custAgg = new Map<number, { invoicedUgx: number; paidUgx: number; outstandingUgx: number }>();
     for (const inv of allCustInvs) {
       if (!inv.customerId) continue;
-      const cur = custAgg.get(inv.customerId) ?? { invoicedUgx: 0, paidUgx: 0 };
+      const cur = custAgg.get(inv.customerId) ?? { invoicedUgx: 0, paidUgx: 0, outstandingUgx: 0 };
       cur.invoicedUgx += Number(inv.totalUgx) || 0;
       cur.paidUgx += Number(inv.amountPaidUgx) || 0;
+      cur.outstandingUgx += Number(inv.outstandingUgx) || 0;
       custAgg.set(inv.customerId, cur);
     }
     const customerBalances = custRows
       .map((c) => {
-        const agg = custAgg.get(c.id) ?? { invoicedUgx: 0, paidUgx: 0 };
+        const agg = custAgg.get(c.id) ?? { invoicedUgx: 0, paidUgx: 0, outstandingUgx: 0 };
         return {
           customerId: c.id,
           customerName: c.fullName,
           phone: c.phone,
           invoicedUgx: agg.invoicedUgx,
           paidUgx: agg.paidUgx,
-          outstandingUgx: Math.max(0, agg.invoicedUgx - agg.paidUgx),
+          outstandingUgx: agg.outstandingUgx,
         };
       })
       .filter((c) => c.invoicedUgx > 0)
@@ -1695,6 +1796,8 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
         to,
         summary: {
           totalRevenueUgx,
+          taxCollectedUgx: totals.taxUgx,
+          returnsUgx: totals.returnsUgx,
           cogsUgx,
           grossProfitUgx,
           totalExpensesUgx,
@@ -1750,7 +1853,7 @@ router.get('/finance/reports', requireAuth, requirePermission(['reports.view', '
           taxUgx: Number(i.taxUgx) || 0,
           totalUgx: Number(i.totalUgx) || 0,
           paidUgx: Number(i.amountPaidUgx) || 0,
-          outstandingUgx: Math.max(0, (Number(i.totalUgx) || 0) - (Number(i.amountPaidUgx) || 0)),
+          outstandingUgx: Number(i.outstandingUgx) || 0,
         })),
       },
     });

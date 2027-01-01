@@ -10,7 +10,7 @@
  *   checks `GET /api/customer/status`. Non-staff accounts whose `approvalStatus !== 'approved'`
  *   are strictly held on the Registration Status Gate screen with next-step instructions
  *   (and an inline response form when status is `needs_info`), matching server-side HTTP 403
- *   enforcement in `src/routes/phase10.ts`.
+ *   enforcement in `src/routes/customer-portal.ts`.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {

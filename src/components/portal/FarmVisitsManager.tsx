@@ -4,6 +4,7 @@
  * veterinary farm visits with structured printable farm visit reports.
  * Supports offline creation queued via `queueOfflineMutation` (`farms`, `farm_visits`, `herd_events`).
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
@@ -133,7 +134,7 @@ export function FarmVisitsManager({
   // Visit form
   const [visitCustId, setVisitCustId] = useState('');
   const [visitFarmId, setVisitFarmId] = useState('');
-  const [visitDate, setVisitDate] = useState(new Date().toISOString().slice(0, 10));
+  const [visitDate, setVisitDate] = useState(clinicToday());
   const [visitPurpose, setVisitPurpose] = useState('');
   const [visitLocation, setVisitLocation] = useState('');
   const [visitFindings, setVisitFindings] = useState('');
@@ -149,7 +150,7 @@ export function FarmVisitsManager({
   // Herd Event form
   const [evFarmId, setEvFarmId] = useState('');
   const [evVisitId, setEvVisitId] = useState('');
-  const [evDate, setEvDate] = useState(new Date().toISOString().slice(0, 10));
+  const [evDate, setEvDate] = useState(clinicToday());
   const [evType, setEvType] = useState<(typeof HERD_EVENT_TYPES)[number]>('census');
   const [evSpecies, setEvSpecies] = useState('Cattle');
   const [evGroup, setEvGroup] = useState('Main Herd');

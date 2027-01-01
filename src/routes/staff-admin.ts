@@ -6,6 +6,8 @@
  * Security: All endpoints verify Firebase Auth via `requireAuth` and enforce granular
  * permissions from `rbac_roles` via `requirePermission(...)`.
  */
+import { periodTotals } from '../services/sales-ledger.ts';
+import { clinicToday, toClinicDate } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import express from 'express';
 import { and, count, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
@@ -42,6 +44,7 @@ import {
   userSessions,
   vaccinations,
 } from '../db/schema.ts';
+import { clearFileAccessCookie } from '../server/file-access.ts';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import {
   ensureBuiltinRoles,
@@ -62,11 +65,12 @@ function addDaysIso(baseDate: string, days: number): string {
 
 // --- Session logout & ping ---
 router.post('/auth/logout', requireAuth, async (req: AuthRequest, res) => {
+  clearFileAccessCookie(res);
   try {
     if (req.appUser) {
       await db
         .update(userSessions)
-        .set({ isRevoked: true })
+        .set({ isRevoked: true, revokedAt: new Date() })
         .where(
           and(
             eq(userSessions.userId, req.appUser.id),
@@ -89,7 +93,7 @@ router.get(
   requirePermission('dashboard.view'),
   async (req: AuthRequest, res) => {
     try {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = clinicToday();
       const startOfMonthIso = `${todayIso.slice(0, 7)}-01`;
       const plus7Iso = addDaysIso(todayIso, 7);
       const plus14Iso = addDaysIso(todayIso, 14);
@@ -146,7 +150,6 @@ router.get(
         pendingRxRows,
         allInvoices,
         recentExpenses,
-        monthlyExpensesRes,
         allProducts,
         recentStock,
         suppliersCountRes,
@@ -250,7 +253,7 @@ router.get(
           ? db
               .select({ value: count() })
               .from(vaccinations)
-              .where(and(sql`${vaccinations.nextDueDate} IS NOT NULL`, lte(vaccinations.nextDueDate, plus14Iso)))
+              .where(and(lte(vaccinations.nextDueDate, plus14Iso), isLatestVaccination))
           : Promise.resolve([{ value: 0 }]),
         canVacc
           ? db
@@ -261,7 +264,7 @@ router.get(
                 nextDueDate: vaccinations.nextDueDate,
               })
               .from(vaccinations)
-              .where(and(sql`${vaccinations.nextDueDate} IS NOT NULL`, lte(vaccinations.nextDueDate, plus14Iso)))
+              .where(and(lte(vaccinations.nextDueDate, plus14Iso), isLatestVaccination))
               .orderBy(vaccinations.nextDueDate)
               .limit(10)
           : Promise.resolve([]),
@@ -269,7 +272,7 @@ router.get(
           ? db
               .select({ value: count() })
               .from(dewormings)
-              .where(and(sql`${dewormings.nextDueDate} IS NOT NULL`, lte(dewormings.nextDueDate, plus14Iso)))
+              .where(and(lte(dewormings.nextDueDate, plus14Iso), isLatestDeworming))
           : Promise.resolve([{ value: 0 }]),
         canVacc
           ? db
@@ -280,7 +283,7 @@ router.get(
                 nextDueDate: dewormings.nextDueDate,
               })
               .from(dewormings)
-              .where(and(sql`${dewormings.nextDueDate} IS NOT NULL`, lte(dewormings.nextDueDate, plus14Iso)))
+              .where(and(lte(dewormings.nextDueDate, plus14Iso), isLatestDeworming))
               .orderBy(dewormings.nextDueDate)
               .limit(10)
           : Promise.resolve([]),
@@ -320,19 +323,13 @@ router.get(
               .limit(10)
           : Promise.resolve([]),
         canSales
-          ? db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(250)
+          ? db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(8)
           : Promise.resolve([]),
         canExpenses
           ? db.select().from(expenses).orderBy(desc(expenses.createdAt)).limit(10)
           : Promise.resolve([]),
-        canExpenses
-          ? db
-              .select({ total: sql<string>`coalesce(sum(${expenses.amountUgx}), 0)` })
-              .from(expenses)
-              .where(gte(expenses.expenseDate, startOfMonthIso))
-          : Promise.resolve([{ total: '0' }]),
         canInventory
-          ? db.select().from(products).where(eq(products.isActive, true)).orderBy(products.name).limit(300)
+          ? db.select().from(products).where(eq(products.isActive, true)).orderBy(products.name)
           : Promise.resolve([]),
         canInventory && (canFinance || can('inventory.view'))
           ? db.select().from(stockTransactions).orderBy(desc(stockTransactions.createdAt)).limit(10)
@@ -422,36 +419,23 @@ router.get(
       }
 
       // Financial computations (only exposed to roles with finance/sales access)
-      const nonVoidInvoices = allInvoices.filter((inv) => inv.status !== 'void');
-      let shopSalesCount = 0;
-      let shopSalesTotalUgx = 0;
-      let dailyRevenueUgx = 0;
-      let monthlyRevenueUgx = 0;
-      let dailySalesCount = 0;
-      let dailySalesTotalUgx = 0;
-      let outstandingInvoicesCount = 0;
-      let outstandingInvoicesTotalUgx = 0;
-
-      for (const inv of nonVoidInvoices) {
-        const total = Number(inv.totalUgx ?? 0);
-        const paid = Number(inv.amountPaidUgx ?? 0);
-        if (inv.status === 'paid' || inv.status === 'partial') {
-          shopSalesCount += 1;
-          shopSalesTotalUgx += total;
-        }
-        if (inv.issueDate === todayIso) {
-          dailyRevenueUgx += paid;
-          dailySalesCount += 1;
-          dailySalesTotalUgx += total;
-        }
-        if (inv.issueDate >= startOfMonthIso) {
-          monthlyRevenueUgx += paid;
-        }
-        if (inv.status === 'unpaid' || inv.status === 'partial') {
-          outstandingInvoicesCount += 1;
-          outstandingInvoicesTotalUgx += Math.max(0, total - paid);
-        }
-      }
+      const [salesToday, salesMonth, invoiceTotals] = await Promise.all([
+        periodTotals(todayIso, todayIso),
+        periodTotals(startOfMonthIso, todayIso),
+        db
+          .select({
+            soldCount: sql<number>`count(*) filter (where ${invoices.status} in ('paid', 'partial'))::int`,
+            soldTotal: sql<string>`coalesce(sum(${invoices.totalUgx}) filter (where ${invoices.status} in ('paid', 'partial')), 0)`,
+            owedCount: sql<number>`count(*) filter (where ${invoices.outstandingUgx} > 0)::int`,
+            owedTotal: sql<string>`coalesce(sum(${invoices.outstandingUgx}), 0)`,
+          })
+          .from(invoices)
+          .where(and(ne(invoices.status, 'void'), eq(invoices.isReversed, false))),
+      ]);
+      const shopSalesCount = invoiceTotals[0].soldCount;
+      const shopSalesTotalUgx = Number(invoiceTotals[0].soldTotal);
+      const outstandingInvoicesCount = invoiceTotals[0].owedCount;
+      const outstandingInvoicesTotalUgx = Number(invoiceTotals[0].owedTotal);
 
       const lowStockList = allProducts
         .filter((p) => p.stockQty <= p.reorderLevel)
@@ -509,7 +493,7 @@ router.get(
                   subtitle: st.reference ?? `Qty change: ${st.quantityChange}`,
                   amountUgx: st.unitCostUgx ? Number(st.unitCostUgx) * Math.abs(st.quantityChange) : null,
                   status: st.transactionType,
-                  date: new Date(st.createdAt).toISOString().slice(0, 10),
+                  date: toClinicDate(st.createdAt),
                 }))
               : []),
           ]
@@ -543,9 +527,9 @@ router.get(
           totalCustomers: canCustomers || canApproveCustomers ? Number(totalCustomersRes[0]?.value ?? 0) : null,
           shopSalesCount: canSales ? shopSalesCount : null,
           shopSalesTotalUgx: canFinance || can('pos.transact') ? shopSalesTotalUgx : null,
-          dailyRevenueUgx: canFinance ? dailyRevenueUgx : null,
-          monthlyRevenueUgx: canFinance ? monthlyRevenueUgx : null,
-          monthlyExpensesUgx: canExpenses ? Number(monthlyExpensesRes[0]?.total ?? 0) : null,
+          dailyRevenueUgx: canFinance ? salesToday.collectedUgx : null,
+          monthlyRevenueUgx: canFinance ? salesMonth.collectedUgx : null,
+          monthlyExpensesUgx: canExpenses ? salesMonth.expensesUgx : null,
           outstandingInvoicesCount: canFinance ? outstandingInvoicesCount : null,
           outstandingInvoicesTotalUgx: canFinance ? outstandingInvoicesTotalUgx : null,
           lowStockProducts: canInventory ? lowStockList.length : null,
@@ -721,8 +705,8 @@ router.get(
               suppliersCount: Number(suppliersCountRes[0]?.value ?? 0),
               pendingPurchasesCount: Number(pendingPurchasesCountRes[0]?.value ?? 0),
               returnsCount: Number(returnsCountRes[0]?.value ?? 0),
-              dailySalesCount: canSales ? dailySalesCount : 0,
-              dailySalesTotalUgx: canFinance || can('pos.transact') ? dailySalesTotalUgx : null,
+              dailySalesCount: canSales ? salesToday.invoiceCount : 0,
+              dailySalesTotalUgx: canFinance || can('pos.transact') ? salesToday.netSalesUgx : null,
             }
           : null,
         adminSummary: canAdminSummary
@@ -752,7 +736,7 @@ router.get(
   requirePermission('dashboard.view'),
   async (req: AuthRequest, res) => {
     try {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = clinicToday();
       const plus14Iso = addDaysIso(todayIso, 14);
       const plus30Iso = addDaysIso(todayIso, 30);
 
@@ -793,13 +777,13 @@ router.get(
           ? db
               .select({ value: count() })
               .from(vaccinations)
-              .where(and(sql`${vaccinations.nextDueDate} IS NOT NULL`, lte(vaccinations.nextDueDate, plus14Iso)))
+              .where(and(lte(vaccinations.nextDueDate, plus14Iso), isLatestVaccination))
           : Promise.resolve([{ value: 0 }]),
         can('vaccinations.view')
           ? db
               .select({ value: count() })
               .from(dewormings)
-              .where(and(sql`${dewormings.nextDueDate} IS NOT NULL`, lte(dewormings.nextDueDate, plus14Iso)))
+              .where(and(lte(dewormings.nextDueDate, plus14Iso), isLatestDeworming))
           : Promise.resolve([{ value: 0 }]),
         can('customers.approve')
           ? db
@@ -1278,6 +1262,22 @@ router.get(
   },
 );
 
+/** Stops a staff manager from handing out more access than they have. */
+function mayAssignRole(req: AuthRequest, role: { slug: string; permissions: string[] }): boolean {
+  const me = req.appUser!;
+  if (me.roleSlug === 'admin') return true;
+  return role.slug !== 'admin' && role.permissions.every((p) => me.permissions.includes(p));
+}
+
+// A later dose of the same product replaces the earlier reminder; otherwise it stays overdue forever.
+const isLatestVaccination = sql`not exists (
+  select 1 from vaccinations later where later.animal_id = ${vaccinations.animalId}
+    and lower(later.vaccine_name) = lower(${vaccinations.vaccineName})
+    and later.date_administered > ${vaccinations.dateAdministered})`;
+const isLatestDeworming = sql`not exists (
+  select 1 from dewormings later where later.animal_id = ${dewormings.animalId}
+    and later.date_administered > ${dewormings.dateAdministered})`;
+
 const registerStaffSchema = z.object({
   email: z.string().trim().email('Valid email required').max(160),
   fullName: z.string().trim().min(2).max(120),
@@ -1316,8 +1316,8 @@ router.post(
         res.status(400).json({ error: 'Selected role does not exist.' });
         return;
       }
-      if (data.roleSlug === 'admin' && req.appUser!.roleSlug !== 'admin') {
-        res.status(403).json({ error: 'Only an administrator can assign the Administrator role.' });
+      if (!mayAssignRole(req, roleCheck[0])) {
+        res.status(403).json({ error: 'You can only assign roles whose permissions you hold yourself.' });
         return;
       }
 
@@ -1340,7 +1340,8 @@ router.post(
               email: cleanEmail,
               password: data.temporaryPassword,
               displayName: data.fullName,
-              emailVerified: false,
+              // The administrator vouches for this address and hands over the password.
+              emailVerified: true,
             });
             firebaseUid = createdAuth.uid;
             authNotice =
@@ -1480,6 +1481,14 @@ router.patch(
           res.status(400).json({ error: 'Selected role does not exist.' });
           return;
         }
+        if (!mayAssignRole(req, roleCheck[0])) {
+          res.status(403).json({ error: 'You can only assign roles whose permissions you hold yourself.' });
+          return;
+        }
+        if (target.id === req.appUser!.id && target.roleSlug !== parsed.data.roleSlug) {
+          res.status(400).json({ error: 'Ask another administrator to change your own role.' });
+          return;
+        }
         patch['roleSlug'] = parsed.data.roleSlug;
         patch['role'] = mapSlugToLegacyEnum(parsed.data.roleSlug);
       }
@@ -1494,7 +1503,7 @@ router.patch(
             await adminAuth.revokeRefreshTokens(target.uid).catch(() => null);
             await db
               .update(userSessions)
-              .set({ isRevoked: true })
+              .set({ isRevoked: true, revokedAt: new Date() })
               .where(eq(userSessions.userId, target.id));
           }
         }
@@ -1583,7 +1592,7 @@ router.post('/auth/sessions/:id/revoke', requireAuth, async (req: AuthRequest, r
       res.status(403).json({ error: 'Forbidden.' });
       return;
     }
-    await db.update(userSessions).set({ isRevoked: true }).where(eq(userSessions.id, id));
+    await db.update(userSessions).set({ isRevoked: true, revokedAt: new Date() }).where(eq(userSessions.id, id));
     await logStaffActivity({
       userId: req.appUser!.id,
       actorName: req.appUser!.fullName || req.appUser!.email,
@@ -1636,7 +1645,7 @@ router.patch('/auth/devices/:id', requireAuth, async (req: AuthRequest, res) => 
       if (parsed.data.isBlocked) {
         await db
           .update(userSessions)
-          .set({ isRevoked: true })
+          .set({ isRevoked: true, revokedAt: new Date() })
           .where(
             and(
               eq(userSessions.userId, existing[0].userId),
@@ -1796,11 +1805,11 @@ router.patch(
     }
     const [updated] = await db
       .update(prescriptions)
-      .set({ status: parsed.data.status })
-      .where(eq(prescriptions.id, id))
+      .set({ status: parsed.data.status, version: sql`${prescriptions.version} + 1` })
+      .where(and(eq(prescriptions.id, id), inArray(prescriptions.status, ['pending', 'cancelled'])))
       .returning();
     if (!updated) {
-      res.status(404).json({ error: 'Prescription not found.' });
+      res.status(409).json({ error: 'Only a pending or cancelled prescription can be changed here.' });
       return;
     }
     await logStaffActivity({
@@ -1924,20 +1933,19 @@ router.get('/portal/farms', requireAuth, requirePermission('farms.view'), async 
 });
 
 router.get('/portal/finance', requireAuth, requirePermission('finance.view'), async (_req, res) => {
-  const [invRows, expRows] = await Promise.all([
+  const [invRows, expRows, totals, owed] = await Promise.all([
     db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100),
     db.select().from(expenses).orderBy(desc(expenses.expenseDate)).limit(100),
+    periodTotals('0001-01-01', '9999-12-31'),
+    db.select({ total: sql<string>`coalesce(sum(${invoices.outstandingUgx}), 0)` }).from(invoices),
   ]);
-  const totalInvoiced = invRows.filter((i) => i.status !== 'void').reduce((s, i) => s + Number(i.totalUgx), 0);
-  const totalCollected = invRows.filter((i) => i.status !== 'void').reduce((s, i) => s + Number(i.amountPaidUgx), 0);
-  const totalExpenses = expRows.reduce((s, e) => s + Number(e.amountUgx), 0);
   res.json({
     summary: {
-      totalInvoicedUgx: totalInvoiced,
-      totalCollectedUgx: totalCollected,
-      outstandingUgx: Math.max(0, totalInvoiced - totalCollected),
-      totalExpensesUgx: totalExpenses,
-      netCashflowUgx: totalCollected - totalExpenses,
+      totalInvoicedUgx: totals.netSalesUgx + totals.taxUgx,
+      totalCollectedUgx: totals.collectedUgx,
+      outstandingUgx: Number(owed[0].total),
+      totalExpensesUgx: totals.expensesUgx,
+      netCashflowUgx: totals.collectedUgx - totals.expensesUgx,
     },
     invoices: invRows,
     expenses: expRows,
@@ -1992,7 +2000,7 @@ router.post('/portal/expenses', requireAuth, requirePermission('expenses.manage'
 });
 
 router.get('/portal/inventory', requireAuth, requirePermission('inventory.view'), async (_req, res) => {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = clinicToday();
   const plus30Iso = addDaysIso(todayIso, 30);
   const rows = await db.select().from(products).orderBy(products.name).limit(250);
   res.json({

@@ -10,6 +10,8 @@
  * & QR-coded digital health passport, appointments (with 2-hour cancellation window),
  * service requests, read-only invoices/payments, and reminders/notifications.
  */
+import { UPLOADS_DIR } from '../server/config.ts';
+import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -36,22 +38,20 @@ import {
   vaccinations,
 } from '../db/schema.ts';
 import { requireAuth, type AuthRequest, type AuthUserRecord } from '../middleware/auth.ts';
-import { generateAnimalCode } from './phase7.ts';
+import { generateAnimalCode } from './clinical.ts';
 import { hasValidFileSignature } from '../lib/upload-security.ts';
-import { normalizePhone } from './customerApproval.ts';
+import { normalizePhone } from './customer-approval.ts';
 import { APPOINTMENT_TIME_SLOTS, type CustomerNotificationItem } from '../types/domain.ts';
 
 const router = express.Router();
 
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const ACTIVE_BOOKING_STATUSES = ['pending', 'approved', 'confirmed', 'rescheduled', 'in_progress'] as const;
 const VALID_TIME_SLOTS = new Set<string>(APPOINTMENT_TIME_SLOTS.map((s) => s.value));
 const CANCELLATION_WINDOW_HOURS = 2;
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function addDaysIso(baseDate: string, days: number): string {
@@ -60,7 +60,7 @@ function addDaysIso(baseDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function parseId(raw: string | undefined): number | null {
+function parseId(raw: string | string[] | undefined): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
@@ -739,7 +739,7 @@ router.get('/customer/dashboard', requireAuth, async (req: AuthRequest, res) => 
     const vaxDue = vaxRows.filter((v) => v.nextDueDate && v.nextDueDate <= soon);
     const outstandingBalanceUgx = myInvoices
       .filter((i) => !i.isReversed && i.status !== 'void')
-      .reduce((sum, i) => sum + Math.max(0, Number(i.totalUgx) - Number(i.amountPaidUgx)), 0);
+      .reduce((sum, i) => sum + Number(i.outstandingUgx), 0);
 
     const invIds = myInvoices.slice(0, 10).map((i) => i.id);
     const invItems =
@@ -768,7 +768,7 @@ router.get('/customer/dashboard', requireAuth, async (req: AuthRequest, res) => 
       outstandingUgx:
         inv.isReversed || inv.status === 'void'
           ? '0'
-          : String(Math.max(0, Number(inv.totalUgx) - Number(inv.amountPaidUgx))),
+          : inv.outstandingUgx,
       paymentMethod: inv.paymentMethod,
       status: inv.status,
       isReversed: inv.isReversed,
@@ -808,7 +808,7 @@ router.get('/customer/dashboard', requireAuth, async (req: AuthRequest, res) => 
       invoices: myInvoices.map((i) => ({
         id: i.id,
         invoiceNumber: i.invoiceNumber,
-        outstandingUgx: String(Math.max(0, Number(i.totalUgx) - Number(i.amountPaidUgx))),
+        outstandingUgx: i.outstandingUgx,
         dueDate: i.dueDate,
         status: i.status,
         isReversed: i.isReversed,
@@ -891,7 +891,7 @@ router.post('/customer/uploads/animal-photo', requireAuth, async (req: AuthReque
     res.status(400).json({ error: 'Uploaded file does not match a valid JPEG, PNG, or WebP image.' });
     return;
   }
-  const filename = `hv-cust-pet-${crypto.randomUUID()}.${ext}`;
+  const filename = `hv-cust-pet-u${req.appUser!.id}-${crypto.randomUUID()}.${ext}`;
   const fullPath = path.resolve(UPLOADS_DIR, path.basename(filename));
   if (!fullPath.startsWith(UPLOADS_DIR + path.sep)) {
     res.status(400).json({ error: 'Invalid file destination.' });
@@ -1652,7 +1652,7 @@ router.get('/customer/finance', requireAuth, async (req: AuthRequest, res) => {
       const out =
         inv.isReversed || inv.status === 'void'
           ? 0
-          : Math.max(0, Number(inv.totalUgx) - Number(inv.amountPaidUgx));
+          : Number(inv.outstandingUgx);
       return {
         id: inv.id,
         invoiceNumber: inv.invoiceNumber,
@@ -1765,7 +1765,7 @@ router.get('/customer/notifications', requireAuth, async (req: AuthRequest, res)
       invoices: myInvoices.map((i) => ({
         id: i.id,
         invoiceNumber: i.invoiceNumber,
-        outstandingUgx: String(Math.max(0, Number(i.totalUgx) - Number(i.amountPaidUgx))),
+        outstandingUgx: i.outstandingUgx,
         dueDate: i.dueDate,
         status: i.status,
         isReversed: i.isReversed,

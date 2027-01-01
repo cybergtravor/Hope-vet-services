@@ -9,6 +9,7 @@
  * - Automated email/SMS providers are optional; when unset, WhatsApp links (`wa.me`)
  *   provide direct confirmation fallback for Uganda phone numbers.
  */
+import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import express from 'express';
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
@@ -47,7 +48,7 @@ function safeMediaUrl(value: string | null | undefined): string | null {
 function generateBookingRef(prefix: string, dateStr?: string): string {
   const compactDate = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
     ? dateStr
-    : new Date().toISOString().slice(0, 10)
+    : clinicToday()
   ).replace(/-/g, '');
   const randomPart = crypto.randomBytes(2).toString('hex').toUpperCase();
   return `${prefix}-${compactDate}-${randomPart}`;
@@ -343,7 +344,7 @@ router.post('/public/appointments', async (req, res) => {
   }
 
   const data = parsed.data;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = clinicToday();
   if (data.appointmentDate < todayIso) {
     res.status(400).json({ error: 'Please select today or a future appointment date.' });
     return;

@@ -10,7 +10,7 @@
  *   frontend clears cached clinical data (while preserving unsynced offline queues).
  */
 import type { Request, Response, NextFunction } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { db } from '../db/index.ts';
@@ -35,7 +35,7 @@ export interface AuthUserRecord {
 }
 
 /** Express Request extended with the verified Firebase token and PostgreSQL user record. */
-export interface AuthRequest extends Request {
+export interface AuthRequest extends Request<Record<string, string>> {
   user?: DecodedIdToken;
   appUser?: AuthUserRecord;
 }
@@ -73,9 +73,10 @@ function summarizeUserAgent(ua: string): { platform: string; browser: string; la
  * 2. Upsert/load the PostgreSQL `users` record and reject deactivated accounts.
  * 3. Enforce blocked-device checks and update `user_devices` / `user_sessions`
  *    (throttled to one write per minute to minimize database load).
- * 4. Reject remotely revoked sessions unless the client is performing a fresh login
- *    handshake (`GET /api/auth/me` with `X-Session-Fresh: 1`) or logging out.
- * 5. Resolve live permissions from `rbac_roles` and attach `req.appUser`.
+ * 4. Reject revoked sessions until the user signs in again.
+ * 5. Refuse staff access until the account's email address is verified, so nobody can claim
+ *    a staff role by registering a colleague's address first.
+ * 6. Resolve live permissions from `rbac_roles` and attach `req.appUser`.
  */
 export const requireAuth = async (
   req: AuthRequest,
@@ -94,8 +95,16 @@ export const requireAuth = async (
     return;
   }
 
+  let decoded: DecodedIdToken;
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
+    decoded = await adminAuth.verifyIdToken(token);
+  } catch (error) {
+    console.warn('Rejected an ID token:', (error as { code?: string }).code ?? 'unknown reason');
+    res.status(401).json({ error: 'Your sign-in has expired. Please sign in again.' });
+    return;
+  }
+
+  try {
     req.user = decoded;
     const appUser = await getOrCreateUser(
       decoded.uid,
@@ -116,10 +125,7 @@ export const requireAuth = async (
         ? rawDeviceId.trim().slice(0, 80)
         : 'web-client';
     const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 300) : '';
-    const ip =
-      (typeof req.headers['x-forwarded-for'] === 'string'
-        ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
-        : req.ip) ?? '';
+    const ip = req.ip ?? '';
     const deviceInfo = summarizeUserAgent(ua);
 
     // Check blocked device & track active device/session (best-effort without breaking requests on transient error)
@@ -172,31 +178,31 @@ export const requireAuth = async (
 
       if (activeSessions.length === 0) {
         const cleanPath = (req.originalUrl || req.path || '').split('?')[0];
-        const isAuthMe = cleanPath === '/api/auth/me' || req.path === '/auth/me';
-        const isAuthLogout = cleanPath === '/api/auth/logout' || req.path === '/auth/logout';
-        const isSessionPing = cleanPath === '/api/auth/session/ping' || req.path === '/auth/session/ping';
-        const isFreshHandshake = isAuthMe && req.headers['x-session-fresh'] === '1';
+        const isAuthMe = cleanPath === '/api/auth/me';
+        const isAuthLogout = cleanPath === '/api/auth/logout';
+        const isSessionPing = cleanPath === '/api/auth/session/ping';
 
-        if (!isFreshHandshake) {
-          const revokedSessions = await db
-            .select({ id: userSessions.id })
-            .from(userSessions)
-            .where(
-              and(
-                eq(userSessions.userId, appUser.id),
-                eq(userSessions.deviceId, deviceId),
-                eq(userSessions.isRevoked, true),
-              ),
-            )
-            .limit(1);
-
-          if (revokedSessions.length > 0 && !isAuthLogout) {
-            res.status(401).json({
-              error: 'Your session on this device was remotely revoked. Please sign in again.',
-              code: 'SESSION_REVOKED',
-            });
-            return;
-          }
+        // A revoked device needs a new sign-in: the token's own sign-in time must be later than
+        // the revocation, so a client cannot talk its way back in with an old login.
+        const [lastRevoked] = await db
+          .select({ revokedAt: userSessions.revokedAt, lastSeenAt: userSessions.lastSeenAt })
+          .from(userSessions)
+          .where(
+            and(
+              eq(userSessions.userId, appUser.id),
+              eq(userSessions.deviceId, deviceId),
+              eq(userSessions.isRevoked, true),
+            ),
+          )
+          .orderBy(desc(userSessions.id))
+          .limit(1);
+        const revokedAt = lastRevoked ? (lastRevoked.revokedAt ?? lastRevoked.lastSeenAt) : null;
+        if (revokedAt && decoded.auth_time < Math.floor(revokedAt.getTime() / 1000) && !isAuthLogout) {
+          res.status(401).json({
+            error: 'Your session on this device was ended. Please sign in again.',
+            code: 'SESSION_REVOKED',
+          });
+          return;
         }
 
         if (isAuthMe || isSessionPing) {
@@ -225,6 +231,14 @@ export const requireAuth = async (
 
     const roleRecord = await resolveRolePermissions(appUser.roleSlug, appUser.role);
     const permissions = Array.isArray(roleRecord?.permissions) ? roleRecord.permissions : [];
+    const isStaff = roleRecord ? roleRecord.isStaff : appUser.role !== 'customer';
+    if (isStaff && !decoded.email_verified) {
+      res.status(403).json({
+        error: 'Please confirm your email address to open the staff portal.',
+        code: 'EMAIL_UNVERIFIED',
+      });
+      return;
+    }
 
     req.appUser = {
       id: appUser.id,
@@ -236,15 +250,15 @@ export const requireAuth = async (
       roleSlug: roleRecord?.slug ?? appUser.roleSlug ?? appUser.role,
       roleName: roleRecord?.name ?? appUser.role,
       jobTitle: appUser.jobTitle ?? '',
-      isStaff: roleRecord ? roleRecord.isStaff : appUser.role !== 'customer',
+      isStaff,
       permissions,
       isActive: appUser.isActive,
       deviceId,
     };
     next();
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid token' });
+    console.error('Could not load the signed-in account:', error);
+    res.status(503).json({ error: 'The clinic system is temporarily unavailable. Please try again.' });
   }
 };
 

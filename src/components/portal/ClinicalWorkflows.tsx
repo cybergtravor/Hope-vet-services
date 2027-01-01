@@ -6,6 +6,7 @@
  * - `ClinicLaboratoryManager`: Lab order tracking, results, attachments, and verification.
  * - `SurgeryHospitalisationManager`: Surgical procedures and inpatient ward admissions/discharges.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FilePenLine, Lock, Plus, Printer, Receipt, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { authFetch } from '@/src/lib/firebase.ts';
@@ -35,7 +36,7 @@ interface ProductOption {
   expiryDate: string | null;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => clinicToday();
 
 // ============================================================
 // 1. CONSULTATIONS MANAGER

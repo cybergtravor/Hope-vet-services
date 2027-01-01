@@ -10,6 +10,7 @@
  *   and requires `approvalStatus === 'approved'` for non-staff callers.
  * - Offline-capable creates enforce `clientMutationId` idempotency.
  */
+import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import { Router } from 'express';
 import { and, desc, eq, gte, isNotNull, ne } from 'drizzle-orm';
@@ -38,12 +39,12 @@ import {
 } from '../db/schema.ts';
 import { createNotification, safeCreateNotification } from '../lib/notifications.ts';
 import { requireAuth, requirePermission, type AuthRequest, type AuthUserRecord } from '../middleware/auth.ts';
-import { resolveServerIdByMutation } from './phase11.ts';
+import { resolveServerIdByMutation } from './farms-sync.ts';
 
 const router = Router();
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function addDaysIso(baseDate: string, days: number): string {
@@ -59,7 +60,7 @@ function diffDays(targetIso: string, baseIso: string): number {
   return Math.round((t - b) / 86_400_000);
 }
 
-function parseId(raw: string | undefined): number | null {
+function parseId(raw: string | string[] | undefined): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
 }
@@ -1134,13 +1135,15 @@ router.get(
       }
       let totalCollected = 0;
       for (const p of payRows) {
-        if (p.verificationStatus === 'rejected') continue;
+        // Unverified electronic payments are not income until someone confirms them.
+        if (p.verificationStatus !== 'verified' || p.paymentMethod === 'credit') continue;
         const amt = p.isReversal ? -Math.abs(Number(p.amountUgx || 0)) : Number(p.amountUgx || 0);
         totalCollected += amt;
         ensureMonth(p.paymentDate).collected += amt;
       }
       let totalExpenses = 0;
       for (const e of expRows) {
+        if (e.verificationStatus === 'rejected') continue;
         if (e.isReversal) {
           const amt = -Math.abs(Number(e.amountUgx || 0));
           totalExpenses += amt;

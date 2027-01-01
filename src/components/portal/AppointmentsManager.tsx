@@ -8,6 +8,7 @@
  * - Dedicated urgency-sorted Emergency & On-Call request queue with photo preview,
  *   Accept / Decline (with reason) / Schedule / Complete, assignment, Call & WhatsApp actions.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -118,7 +119,7 @@ const URGENCY_RANK: Record<string, number> = {
 };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return clinicToday();
 }
 
 function statusPillClass(status: string): string {

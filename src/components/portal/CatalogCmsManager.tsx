@@ -3,6 +3,7 @@
  * - `ServicesEditor`: CRUD editor for the 12 public veterinary service detail pages (`services_content`).
  * - `ProductsEditor`: CRUD editor for public shop products, images, and `priceApproved` visibility.
  */
+import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ImagePlus, Pencil, Trash2 } from 'lucide-react';
 import { authFetch } from '@/src/lib/firebase.ts';
@@ -582,7 +583,7 @@ export function ProductsEditor() {
     await loadProducts();
   };
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = clinicToday();
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
