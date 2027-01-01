@@ -11,6 +11,7 @@ import customerApprovalRouter from '../routes/customer-approval.ts';
 import customerPortalRouter from '../routes/customer-portal.ts';
 import farmsSyncRouter from '../routes/farms-sync.ts';
 import financeRouter from '../routes/finance.ts';
+import reportsRouter from '../routes/reports.ts';
 import herdInsightsRouter from '../routes/herd-insights.ts';
 import notificationsRouter from '../routes/notifications.ts';
 import pharmacyPosRouter from '../routes/pharmacy-pos.ts';
@@ -88,6 +89,7 @@ export function createApp(): express.Express {
     notificationsRouter,
     farmsSyncRouter,
     herdInsightsRouter,
+    reportsRouter,
     syncPushRouter,
   ]) {
     app.use('/api', router);

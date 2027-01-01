@@ -110,10 +110,10 @@ export function AnalyticsHub() {
         <div>
           <h2 className="font-display text-lg font-bold text-ink-900 inline-flex items-center gap-2">
             <Activity className="h-4 w-4 text-forest-800" aria-hidden="true" />
-            Veterinary Management Analytics
+            Overview
           </h2>
           <p className="mt-0.5 text-xs text-ink-600">
-            Cross-module clinical, herd, preventive health, pharmacy risk, satisfaction, and financial performance.
+            Money, animals and appointments over time.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -129,7 +129,7 @@ export function AnalyticsHub() {
           </Button>
           <Button type="button" size="sm" onClick={() => window.print()}>
             <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-            Print Brief
+            Print
           </Button>
         </div>
       </div>
@@ -142,7 +142,7 @@ export function AnalyticsHub() {
 
       {loading && !data ? (
         <div className="rounded-lg border border-sage-200 bg-white p-10 text-center text-sm text-ink-500">
-          Calculating clinic-wide analytics…
+          Loading…
         </div>
       ) : data && k ? (
         <>
@@ -158,7 +158,7 @@ export function AnalyticsHub() {
             <div className="rounded-lg border border-sage-200 bg-white p-4">
               <p className="text-xs font-medium text-ink-500 flex items-center gap-1">
                 <TrendingUp className="h-3.5 w-3.5 text-forest-700" aria-hidden="true" />
-                Cash Collected
+                Money received
               </p>
               <p className="mt-1 text-lg font-bold text-forest-900 tabular-nums">
                 {formatUgx(k.totalCollectedUgx)}
@@ -168,7 +168,7 @@ export function AnalyticsHub() {
               </p>
             </div>
             <div className="rounded-lg border border-sage-200 bg-white p-4">
-              <p className="text-xs font-medium text-ink-500">Net Cash Flow</p>
+              <p className="text-xs font-medium text-ink-500">Received less expenses</p>
               <p className={`mt-1 text-lg font-bold tabular-nums ${k.netCashFlowUgx >= 0 ? 'text-forest-900' : 'text-red-700'}`}>
                 {formatUgx(k.netCashFlowUgx)}
               </p>
@@ -188,7 +188,7 @@ export function AnalyticsHub() {
             <div className="rounded-lg border border-sage-200 bg-white p-4">
               <p className="text-xs font-medium text-ink-500 flex items-center gap-1">
                 <Star className="h-3.5 w-3.5 text-gold-600" aria-hidden="true" />
-                Client Satisfaction
+                Client ratings
               </p>
               <p className="mt-1 text-lg font-bold text-ink-900 tabular-nums">
                 {k.feedbackCount > 0 ? `${k.avgOverallRating.toFixed(1)} / 5.0` : 'No reviews'}
@@ -234,7 +234,7 @@ export function AnalyticsHub() {
             <div className={`rounded-lg border p-4 ${k.expiredCostUgx > 0 ? 'border-red-200 bg-red-50/70' : 'border-gold-200 bg-gold-50/50'}`}>
               <p className="text-xs font-medium text-ink-700 flex items-center gap-1">
                 <AlertTriangle className={`h-3.5 w-3.5 ${k.expiredCostUgx > 0 ? 'text-red-700' : 'text-gold-700'}`} aria-hidden="true" />
-                Expiry Value at Risk
+                Stock expired or expiring
               </p>
               <p className={`mt-1 text-sm font-bold tabular-nums ${k.expiredCostUgx > 0 ? 'text-red-800' : 'text-ink-900'}`}>
                 {formatUgx(k.expiredCostUgx + k.expiringSoonCostUgx)}
@@ -270,7 +270,7 @@ export function AnalyticsHub() {
             </section>
 
             <section className="rounded-lg border border-sage-200 bg-white p-5 space-y-3">
-              <h3 className="font-display text-sm font-bold text-ink-900">Patient Caseload by Species</h3>
+              <h3 className="font-display text-sm font-bold text-ink-900">Animals by species</h3>
               {data.speciesBreakdown.length === 0 ? (
                 <p className="py-12 text-center text-xs text-ink-500">No registered animals yet.</p>
               ) : (
@@ -317,7 +317,7 @@ export function AnalyticsHub() {
             </section>
 
             <section className="rounded-lg border border-sage-200 bg-white p-5 space-y-3">
-              <h3 className="font-display text-sm font-bold text-ink-900">Preventive Care &amp; Receivables Summary</h3>
+              <h3 className="font-display text-sm font-bold text-ink-900">Due and outstanding</h3>
               <dl className="divide-y divide-sage-100 text-xs">
                 <div className="flex justify-between py-2">
                   <dt className="text-ink-600">Deworming Overdue / Due in 30d</dt>
@@ -332,7 +332,7 @@ export function AnalyticsHub() {
                   </dd>
                 </div>
                 <div className="flex justify-between py-2">
-                  <dt className="text-ink-600">Outstanding Receivables</dt>
+                  <dt className="text-ink-600">Still owed by clients</dt>
                   <dd className="font-semibold tabular-nums text-gold-800">{formatUgx(k.outstandingUgx)}</dd>
                 </div>
                 <div className="flex justify-between py-2">

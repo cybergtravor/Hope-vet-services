@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 12/13 API routes: Herd Management, Structured Farm Visit Reports,
+ * @fileoverview API routes: Herd Management, Structured Farm Visit Reports,
  * Automated Vaccination/Deworming/Follow-up Reminders, Pharmacy FEFO & Expiry Intelligence,
  * Veterinary Management Analytics, Clinic-wide Follow-up Queue, QR/ID Lookup, and
  * Customer Feedback & Service Evaluation.
@@ -10,10 +10,10 @@
  *   and requires `approvalStatus === 'approved'` for non-staff callers.
  * - Offline-capable creates enforce `clientMutationId` idempotency.
  */
-import { clinicToday } from '../lib/clinic-date.ts';
+import { addDays, clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import { Router } from 'express';
-import { and, desc, eq, gte, isNotNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
@@ -37,6 +37,8 @@ import {
   testimonials,
   vaccinations,
 } from '../db/schema.ts';
+import { isLatestDeworming, isLatestVaccination } from '../services/preventive-care.ts';
+import { periodTotals } from '../services/sales-ledger.ts';
 import { createNotification, safeCreateNotification } from '../lib/notifications.ts';
 import { requireAuth, requirePermission, type AuthRequest, type AuthUserRecord } from '../middleware/auth.ts';
 import { resolveServerIdByMutation } from './farms-sync.ts';
@@ -45,12 +47,6 @@ const router = Router();
 
 function todayIso(): string {
   return clinicToday();
-}
-
-function addDaysIso(baseDate: string, days: number): string {
-  const d = new Date(`${baseDate}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 function diffDays(targetIso: string, baseIso: string): number {
@@ -585,11 +581,11 @@ router.get(
     const daysRaw = Number(req.query['days'] ?? 30);
     const windowDays = Number.isInteger(daysRaw) && daysRaw >= 1 && daysRaw <= 365 ? daysRaw : 30;
     const today = todayIso();
-    const horizon = addDaysIso(today, windowDays);
+    const horizon = addDays(today, windowDays);
     try {
       const [vaxRows, dwmRows, fuRows, animalRows, customerRows, logRows] = await Promise.all([
-        db.select().from(vaccinations).where(isNotNull(vaccinations.nextDueDate)).orderBy(vaccinations.nextDueDate).limit(400),
-        db.select().from(dewormings).where(isNotNull(dewormings.nextDueDate)).orderBy(dewormings.nextDueDate).limit(400),
+        db.select().from(vaccinations).where(and(isNotNull(vaccinations.nextDueDate), lte(vaccinations.nextDueDate, horizon), isLatestVaccination)).orderBy(vaccinations.nextDueDate).limit(400),
+        db.select().from(dewormings).where(and(isNotNull(dewormings.nextDueDate), lte(dewormings.nextDueDate, horizon), isLatestDeworming)).orderBy(dewormings.nextDueDate).limit(400),
         db.select().from(followUpVisits).where(eq(followUpVisits.status, 'scheduled')).orderBy(followUpVisits.dueDate).limit(400),
         db.select({ id: animals.id, animalCode: animals.animalCode, tagOrName: animals.tagOrName, species: animals.species, customerId: animals.customerId }).from(animals),
         db.select({ id: customers.id, fullName: customers.fullName, phone: customers.phone }).from(customers),
@@ -1079,12 +1075,12 @@ router.get(
 router.get(
   '/analytics/overview',
   requireAuth,
-  requirePermission(['reports.view', 'dashboard.view']),
+  requirePermission('reports.view'),
   async (req: AuthRequest, res) => {
     const daysRaw = Number(req.query['days'] ?? 90);
     const windowDays = [30, 90, 180, 365].includes(daysRaw) ? daysRaw : 90;
     const today = todayIso();
-    const startIso = addDaysIso(today, -windowDays);
+    const startIso = addDays(today, -windowDays);
     try {
       const [
         invRows,
@@ -1102,14 +1098,14 @@ router.get(
         batchRows,
         prodRows,
       ] = await Promise.all([
-        db.select().from(invoices).where(and(gte(invoices.issueDate, startIso), ne(invoices.status, 'void'))),
+        db.select().from(invoices).where(and(gte(invoices.issueDate, startIso), eq(invoices.isReversed, false), ne(invoices.status, 'void'))),
         db.select().from(payments).where(gte(payments.paymentDate, startIso)),
         db.select().from(expenses).where(gte(expenses.expenseDate, startIso)),
         db.select({ id: animals.id, species: animals.species, status: animals.status }).from(animals),
         db.select({ id: appointments.id, status: appointments.status, appointmentDate: appointments.appointmentDate }).from(appointments).where(gte(appointments.appointmentDate, startIso)),
         db.select({ id: consultations.id, visitDate: consultations.visitDate }).from(consultations).where(gte(consultations.visitDate, startIso)),
-        db.select({ id: vaccinations.id, dateAdministered: vaccinations.dateAdministered, nextDueDate: vaccinations.nextDueDate }).from(vaccinations),
-        db.select({ id: dewormings.id, dateAdministered: dewormings.dateAdministered, nextDueDate: dewormings.nextDueDate }).from(dewormings),
+        db.select({ id: vaccinations.id, dateAdministered: vaccinations.dateAdministered, nextDueDate: vaccinations.nextDueDate, isLatest: sql<boolean>`${isLatestVaccination}` }).from(vaccinations),
+        db.select({ id: dewormings.id, dateAdministered: dewormings.dateAdministered, nextDueDate: dewormings.nextDueDate, isLatest: sql<boolean>`${isLatestDeworming}` }).from(dewormings),
         db.select({ id: followUpVisits.id, status: followUpVisits.status, dueDate: followUpVisits.dueDate }).from(followUpVisits),
         db.select({ id: farmVisits.id, status: farmVisits.status, visitDate: farmVisits.visitDate, feeUgx: farmVisits.feeUgx }).from(farmVisits).where(gte(farmVisits.visitDate, startIso)),
         db.select({ id: herdEvents.id, eventType: herdEvents.eventType, headCountDelta: herdEvents.headCountDelta }).from(herdEvents).where(gte(herdEvents.eventDate, startIso)),
@@ -1125,32 +1121,27 @@ router.get(
         if (!monthMap.has(key)) monthMap.set(key, { month: key, revenue: 0, collected: 0, expenses: 0 });
         return monthMap.get(key)!;
       };
-      let totalInvoiced = 0;
+      // The same definition of sales and income as the money reports, so the two always agree.
+      const totals = await periodTotals(startIso, today);
       let totalOutstanding = 0;
       for (const inv of invRows) {
-        const amt = Number(inv.totalUgx || 0);
-        totalInvoiced += amt;
+        const amt = Number(inv.totalUgx || 0) - Number(inv.taxUgx || 0);
         totalOutstanding += Number(inv.outstandingUgx || 0);
         ensureMonth(inv.issueDate).revenue += amt;
       }
-      let totalCollected = 0;
       for (const p of payRows) {
         // Unverified electronic payments are not income until someone confirms them.
         if (p.verificationStatus !== 'verified' || p.paymentMethod === 'credit') continue;
         const amt = p.isReversal ? -Math.abs(Number(p.amountUgx || 0)) : Number(p.amountUgx || 0);
-        totalCollected += amt;
         ensureMonth(p.paymentDate).collected += amt;
       }
-      let totalExpenses = 0;
       for (const e of expRows) {
         if (e.verificationStatus === 'rejected') continue;
         if (e.isReversal) {
           const amt = -Math.abs(Number(e.amountUgx || 0));
-          totalExpenses += amt;
           ensureMonth(e.expenseDate).expenses += amt;
         } else {
           const amt = Number(e.amountUgx || 0);
-          totalExpenses += amt;
           ensureMonth(e.expenseDate).expenses += amt;
         }
       }
@@ -1174,10 +1165,10 @@ router.get(
       const appointmentOutcomes = Array.from(apptCounts.entries()).map(([status, count]) => ({ status, count }));
 
       // Preventive compliance
-      const vaxOverdue = vaxRows.filter((v) => v.nextDueDate && v.nextDueDate < today).length;
-      const vaxDueSoon = vaxRows.filter((v) => v.nextDueDate && v.nextDueDate >= today && v.nextDueDate <= addDaysIso(today, 30)).length;
-      const dwmOverdue = dwmRows.filter((d) => d.nextDueDate && d.nextDueDate < today).length;
-      const dwmDueSoon = dwmRows.filter((d) => d.nextDueDate && d.nextDueDate >= today && d.nextDueDate <= addDaysIso(today, 30)).length;
+      const vaxOverdue = vaxRows.filter((v) => v.isLatest && v.nextDueDate && v.nextDueDate < today).length;
+      const vaxDueSoon = vaxRows.filter((v) => v.isLatest && v.nextDueDate && v.nextDueDate >= today && v.nextDueDate <= addDays(today, 30)).length;
+      const dwmOverdue = dwmRows.filter((d) => d.isLatest && d.nextDueDate && d.nextDueDate < today).length;
+      const dwmDueSoon = dwmRows.filter((d) => d.isLatest && d.nextDueDate && d.nextDueDate >= today && d.nextDueDate <= addDays(today, 30)).length;
 
       // Follow-up stats
       const fuStats = {
@@ -1217,10 +1208,10 @@ router.get(
         startDate: startIso,
         endDate: today,
         kpis: {
-          totalInvoicedUgx: totalInvoiced,
-          totalCollectedUgx: totalCollected,
-          totalExpensesUgx: totalExpenses,
-          netCashFlowUgx: totalCollected - totalExpenses,
+          totalInvoicedUgx: totals.netSalesUgx,
+          totalCollectedUgx: totals.collectedUgx,
+          totalExpensesUgx: totals.expensesUgx,
+          netCashFlowUgx: totals.collectedUgx - totals.expensesUgx,
           outstandingUgx: totalOutstanding,
           totalPatients: animalRows.length,
           consultationsCount: consultRows.length,

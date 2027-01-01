@@ -279,11 +279,10 @@ export function EmployeesRbacManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Employees, Roles & Access Control
+            Staff and access
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Register staff, activate or deactivate accounts, manage role-based permissions, and
-            monitor active sessions and devices.
+            Who can sign in, and what each role may do.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading}>
@@ -337,7 +336,7 @@ export function EmployeesRbacManager({
               <div className="flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-forest-800" aria-hidden="true" />
                 <h2 className="font-display text-base font-semibold text-ink-900">
-                  Register or Pre-Authorise Staff Account
+                  Add a staff member
                 </h2>
               </div>
               <p className="text-xs text-ink-600">

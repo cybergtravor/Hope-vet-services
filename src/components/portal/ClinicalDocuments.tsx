@@ -3,6 +3,7 @@
  * Formats branded Hope Veterinary Services reports, prescriptions, vaccination/deworming
  * certificates, and patient passports with QR codes using details from `BUSINESS`.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Printer, X } from 'lucide-react';
@@ -87,7 +88,7 @@ export function ClinicalDocumentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-900/50 p-4 sm:p-6 print:static print:bg-white print:p-0">
+    <Overlay className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-900/50 p-4 sm:p-6 print:static print:bg-white print:p-0">
       <div className="w-full max-w-3xl rounded-lg border border-sage-200 bg-white shadow-xl print:max-w-none print:rounded-none print:border-0 print:shadow-none">
         {/* Controls (hidden when printing) */}
         <div className="flex items-center justify-between border-b border-sage-200 px-6 py-3 print:hidden">
@@ -589,6 +590,6 @@ export function ClinicalDocumentModal({
           </footer>
         </article>
       </div>
-    </div>
+    </Overlay>
   );
 }

@@ -4,6 +4,7 @@
  * (with offline queue support via `queueOfflineMutation`), adding custom species,
  * generating QR codes, and opening individual `AnimalProfileView` records.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
@@ -741,7 +742,7 @@ export function PatientsClinicManager({
       </section>
 
       {qrModalAnimal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
           <div className="w-full max-w-xs rounded-lg border border-sage-200 bg-white p-6 text-center space-y-3 shadow-xl print:border-forest-800 print:shadow-none">
             <div className="flex items-center justify-between print:justify-center">
               <span className="font-display text-sm font-bold text-ink-900">{qrModalAnimal.tagOrName}</span>
@@ -775,7 +776,7 @@ export function PatientsClinicManager({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

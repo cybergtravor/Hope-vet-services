@@ -999,7 +999,7 @@ export const followUpVisits = pgTable('follow_up_visits', {
   index('follow_up_visits_due_date_idx').on(table.dueDate),
 ]);
 
-// --- Phase 8: Pharmacy, Shop, Batch Tracking, POS & Suppliers ---
+// --- Pharmacy, Shop, Batch Tracking, POS & Suppliers ---
 export const productCategories = pgTable('product_categories', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -1111,7 +1111,7 @@ export const supplierPayments = pgTable('supplier_payments', {
   index('supplier_payments_purchase_id_idx').on(table.purchaseId),
 ]);
 
-// --- Phase 9: Financial Management, Payments & Cash Registers ---
+// --- Financial Management, Payments & Cash Registers ---
 export const expenseCategories = pgTable('expense_categories', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -1216,7 +1216,7 @@ export const clinicalAuditLogs = pgTable('clinical_audit_logs', {
   index('clinical_audit_logs_animal_id_idx').on(table.animalId),
 ]);
 
-// --- Phase 12: Notifications, Preferences & External Delivery Tracking ---
+// --- Notifications, Preferences & External Delivery Tracking ---
 export const notifications = pgTable('notifications', {
   id: serial('id').primaryKey(),
   clientMutationId: text('client_mutation_id').unique(),
@@ -1302,7 +1302,7 @@ export const notificationDeliveries = pgTable('notification_deliveries', {
   index('notification_deliveries_notification_id_idx').on(table.notificationId),
 ]);
 
-// --- Phase 13: Herd Management, Clinical Reminders Log & Customer Feedback ---
+// --- Herd Management, Clinical Reminders Log & Customer Feedback ---
 export const herdEvents = pgTable('herd_events', {
   id: serial('id').primaryKey(),
   clientMutationId: text('client_mutation_id').unique(),

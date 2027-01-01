@@ -4,10 +4,12 @@
  * - `SuppliersPurchasesManager`: Approved suppliers, purchase orders, GRN batch receipts & payments.
  * - `PharmacyReportsView`: Daily/monthly sales, gross margins, stock valuation, expiry & cashier reports.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Printer, RotateCcw, WifiOff, X, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Download, Printer, RotateCcw, WifiOff, X, XCircle } from 'lucide-react';
 import { BUSINESS } from '@/src/config/business.ts';
+import { exportTables } from '@/src/lib/export-csv.ts';
 import { authFetch } from '@/src/lib/firebase.ts';
 import { offlineDb } from '@/src/lib/offline-db.ts';
 import { queueOfflineMutation } from '@/src/lib/sync-engine.ts';
@@ -210,35 +212,35 @@ export function InventoryLedgerManager({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-          Inventory & Stock Ledger
+          Stock
         </h1>
         <p className="mt-1 text-sm text-ink-600">
-          Stock receiving, adjustments, transfers, returns, damaged/expired write-offs, stock-taking, valuation, and low-stock alerts.
+          What is in stock and every movement in or out.
         </p>
         {!isOnline && (
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-gold-700">
             <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-            Offline mode — viewing cached stock balances and queueing movements for ledger sync.
+            Offline. These are the last saved balances. New movements will be sent later.
           </p>
         )}
       </div>
 
       {valuation && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Cost Valuation</p>
+            <p className="text-xs text-ink-500">Value at cost</p>
             <p className="mt-1 text-xl font-semibold text-ink-900 tabular-nums">{formatUgx(valuation.costValueUgx)}</p>
           </div>
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Retail Valuation</p>
+            <p className="text-xs text-ink-500">Value at selling price</p>
             <p className="mt-1 text-xl font-semibold text-forest-900 tabular-nums">{formatUgx(valuation.retailValueUgx)}</p>
           </div>
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Total Units on Hand</p>
+            <p className="text-xs text-ink-500">Units in stock</p>
             <p className="mt-1 text-xl font-semibold text-ink-900 tabular-nums">{valuation.totalUnits.toLocaleString()}</p>
           </div>
           <div className="rounded-lg border border-sage-200 bg-white p-4">
-            <p className="text-xs text-ink-500">Low-Stock Alerts</p>
+            <p className="text-xs text-ink-500">Low stock</p>
             <p className={`mt-1 text-xl font-semibold tabular-nums ${valuation.lowStockCount > 0 ? 'text-red-700' : 'text-forest-900'}`}>
               {valuation.lowStockCount}
             </p>
@@ -254,7 +256,7 @@ export function InventoryLedgerManager({
 
       {canManage && (
         <form onSubmit={(e) => void submitMovement(e)} className="rounded-lg border border-sage-200 bg-white p-5 space-y-4">
-          <h2 className="font-display text-base font-semibold text-ink-900">Record Stock Movement</h2>
+          <h2 className="font-display text-base font-semibold text-ink-900">Record a stock movement</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1">
               <Label htmlFor="st-prod">Product</Label>
@@ -681,18 +683,18 @@ export function SuppliersPurchasesManager({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-          Suppliers, Purchase Orders & GRNs
+          Suppliers and purchases
         </h1>
         <p className="mt-1 text-sm text-ink-600">
-          Manage supplier profiles, purchase orders, goods received notes, supplier invoices, and balances due.
+          Who you buy from, what you ordered and what you owe.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-sage-200 pb-3">
         {[
           { id: 'suppliers', label: `Suppliers (${suppliers.length})` },
-          { id: 'purchases', label: `Purchase Orders & GRNs (${purchases.length})` },
-          { id: 'payments', label: `Supplier Payments (${payments.length})` },
+          { id: 'purchases', label: `Purchases (${purchases.length})` },
+          { id: 'payments', label: `Payments (${payments.length})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -994,7 +996,7 @@ export function SuppliersPurchasesManager({
       )}
 
       {grnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitGrn(e)} className="w-full max-w-2xl rounded-lg border border-sage-200 bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">
@@ -1036,11 +1038,11 @@ export function SuppliersPurchasesManager({
               <Button type="submit">Post GRN & Create Batches</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {reverseTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitReversePayment(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">Reverse Supplier Payment</h2>
@@ -1067,7 +1069,7 @@ export function SuppliersPurchasesManager({
               <Button type="submit" disabled={payBusy || reverseReason.trim().length < 3}>Post Reversal</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );
@@ -1080,15 +1082,22 @@ export function PharmacyReportsView() {
   const [reportTab, setReportTab] = useState<'daily' | 'monthly' | 'products' | 'margins' | 'valuation' | 'expiry' | 'purchases' | 'cashiers'>('daily');
   const [data, setData] = useState<PharmacyReportsBundle | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const tables = useRef<HTMLElement>(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const res = await authFetch(`/api/pharmacy/reports?from=${from}&to=${to}`);
       if (res.ok) {
         const d = (await res.json()) as { reports: PharmacyReportsBundle };
         setData(d.reports);
+      } else {
+        setFailed(true);
       }
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -1101,14 +1110,6 @@ export function PharmacyReportsView() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Pharmacy, Sales & Stock Reports
-          </h1>
-          <p className="mt-1 text-sm text-ink-600">
-            Daily sales, monthly sales, product performance, gross margins, stock valuation, expiry, purchases, and cashier reports.
-          </p>
-        </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
             <Label htmlFor="rep-from">From</Label>
@@ -1118,6 +1119,10 @@ export function PharmacyReportsView() {
             <Label htmlFor="rep-to">To</Label>
             <Input id="rep-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 text-xs" />
           </div>
+          <Button variant="outline" disabled={!data} onClick={() => exportTables(tables.current, `stock-${reportTab}-${from}-to-${to}`)}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export
+          </Button>
           <Button type="button" variant="outline" onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print
@@ -1152,12 +1157,12 @@ export function PharmacyReportsView() {
         ))}
       </div>
 
-      {loading || !data ? (
+      {loading || failed || !data ? (
         <div className="rounded-lg border border-sage-200 bg-white p-10 text-center text-sm text-ink-500">
-          Loading reports…
+          {loading ? 'Loading…' : 'The report could not be loaded. Check your connection and change a date to try again.'}
         </div>
       ) : (
-        <section className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
+        <section ref={tables} className="rounded-lg border border-sage-200 bg-white overflow-x-auto">
           {reportTab === 'daily' && (
             <table className="w-full text-left text-xs">
               <thead className="border-b border-sage-200 bg-sage-50 text-ink-600">

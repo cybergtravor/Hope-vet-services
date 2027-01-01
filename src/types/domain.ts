@@ -928,7 +928,7 @@ export interface AnimalProfileBundle {
   auditLogs?: ClinicalAuditLogRow[];
 }
 
-// --- Phase 8: Pharmacy, Shop, POS & Stock Types ---
+// --- Pharmacy, Shop, POS & Stock Types ---
 export interface ProductCategoryRow {
   id: number;
   slug: string;
@@ -1166,7 +1166,7 @@ export interface PharmacyReportsBundle {
   }>;
 }
 
-// --- Phase 9: Financial Management Types ---
+// --- Financial Management Types ---
 export const REVENUE_STREAMS = [
   { key: 'consultations', label: 'Consultations' },
   { key: 'treatments', label: 'Treatments' },
@@ -1353,7 +1353,7 @@ export interface FinancialReportsBundle {
   }>;
 }
 
-// --- Phase 10: Customer Portal Types ---
+// --- Customer Portal Types ---
 export type CustomerApprovalStatus =
   | 'pending_approval'
   | 'needs_info'

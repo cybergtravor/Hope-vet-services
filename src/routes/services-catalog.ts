@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 4 API routes: public/admin veterinary service pages (`services_content`),
+ * @fileoverview API routes: public/admin veterinary service pages (`services_content`),
  * admin product catalogue management (`products`), and rate-limited public request photo uploads.
  *
  * Security notes:

@@ -3,6 +3,7 @@
  * Connects directly to existing `animals`, `vaccinations`, `dewormings`, `follow_up_visits`,
  * and `notifications`. Supports offline queuing of new follow-ups via `queueOfflineMutation`.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { addDays, clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -300,10 +301,10 @@ export function FollowUpsRemindersPanel({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Reminders &amp; Customer Follow-ups
+            Reminders
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Track upcoming vaccinations and dewormings, send client reminders, and manage clinic-wide follow-up calls.
+            Animals due for a dose or a follow-up.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -646,7 +647,7 @@ export function FollowUpsRemindersPanel({
       )}
 
       {contactTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitContactOutcome(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink-900">Log Follow-up Outcome</h3>
             <p className="text-xs text-ink-600">
@@ -680,7 +681,7 @@ export function FollowUpsRemindersPanel({
               <Button type="submit">Save Outcome</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 9 API routes: financial management, reversal-only expense/invoice/payment
+ * @fileoverview API routes: financial management, reversal-only expense/invoice/payment
  * ledgers, electronic payment verification, cashier cash register sessions, cash movements,
  * and P&L / cash flow / balance reports across all 12 revenue streams.
  *

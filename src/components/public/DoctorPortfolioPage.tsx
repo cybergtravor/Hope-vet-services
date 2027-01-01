@@ -6,6 +6,7 @@
  * `GET /api/public/portfolio` (education, experience, practice areas, gallery, and
  * consent-approved case studies only).
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useEffect, useState } from 'react';
 import { Calendar, Check, Phone } from 'lucide-react';
 import { BUSINESS } from '@/src/config/business.ts';
@@ -258,10 +259,8 @@ export function DoctorPortfolioPage({ settings }: { settings: PublicSiteSettings
 
         {/* Case Detail Modal */}
         {selectedCase && (
-          <div
+          <Overlay
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            role="dialog"
-            aria-modal="true"
             aria-labelledby="case-detail-title"
           >
             <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-sage-200 bg-white p-6 sm:p-8">
@@ -327,7 +326,7 @@ export function DoctorPortfolioPage({ settings }: { settings: PublicSiteSettings
                 </Button>
               </div>
             </div>
-          </div>
+          </Overlay>
         )}
       </section>
       )}

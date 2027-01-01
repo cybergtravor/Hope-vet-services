@@ -34,6 +34,7 @@ const InventoryLedgerManager = lazy(() => import('./InventorySuppliersReports.ts
 const PharmacyReportsView = lazy(() => import('./InventorySuppliersReports.tsx').then((m) => ({ default: m.PharmacyReportsView })));
 const SuppliersPurchasesManager = lazy(() => import('./InventorySuppliersReports.tsx').then((m) => ({ default: m.SuppliersPurchasesManager })));
 const AnalyticsHub = lazy(() => import('./AnalyticsHub.tsx').then((m) => ({ default: m.AnalyticsHub })));
+const RegisterReports = lazy(() => import('./RegisterReports.tsx').then((m) => ({ default: m.RegisterReports })));
 const FollowUpsRemindersPanel = lazy(() => import('./FollowUpsRemindersPanel.tsx').then((m) => ({ default: m.FollowUpsRemindersPanel })));
 const FeedbackManager = lazy(() => import('./FeedbackManager.tsx').then((m) => ({ default: m.FeedbackManager })));
 
@@ -42,7 +43,8 @@ const APPOINTMENT_TABS = ['appointments', 'on_call', 'messages'] as const;
 const REPORT_TABS = [
   ['financial', 'Money'],
   ['pharmacy', 'Pharmacy and stock'],
-  ['analytics', 'Clinic activity'],
+  ['analytics', 'Overview'],
+  ['clinic', 'Clinic work'],
 ] as const;
 
 function ReportsHome({ tab }: { tab: string | null }) {
@@ -67,7 +69,7 @@ function ReportsHome({ tab }: { tab: string | null }) {
           ))}
         </nav>
       </div>
-      {active === 'financial' ? <FinancialReportsView /> : active === 'pharmacy' ? <PharmacyReportsView /> : <AnalyticsHub />}
+      {active === 'financial' ? <FinancialReportsView /> : active === 'pharmacy' ? <PharmacyReportsView /> : active === 'clinic' ? <RegisterReports /> : <AnalyticsHub />}
     </div>
   );
 }

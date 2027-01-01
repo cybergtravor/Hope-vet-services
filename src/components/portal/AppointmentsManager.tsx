@@ -8,6 +8,7 @@
  * - Dedicated urgency-sorted Emergency & On-Call request queue with photo preview,
  *   Accept / Decline (with reason) / Schedule / Complete, assignment, Call & WhatsApp actions.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -1079,15 +1080,14 @@ export function AppointmentsManager({
             Appointments
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Manage clinic & field appointments in list or calendar view, resolve conflicts, and
-            triage urgent on-call requests.
+            Bookings, on-call requests and messages.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canManage && (
             <Button type="button" size="sm" onClick={() => setShowNewModal(true)}>
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New Appointment
+              New appointment
             </Button>
           )}
           <Button type="button" variant="outline" size="sm" onClick={() => void loadAll()} disabled={loading}>
@@ -1753,10 +1753,8 @@ export function AppointmentsManager({
 
       {/* New Walk-In / Phone Appointment Modal */}
       {showNewModal && (
-        <div
+        <Overlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="new-appt-title"
         >
           <form
@@ -1858,15 +1856,13 @@ export function AppointmentsManager({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {/* Decline Modal (Appointment or On-Call Request) */}
       {declineTarget && (
-        <div
+        <Overlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="decline-modal-title"
         >
           <form
@@ -1897,15 +1893,13 @@ export function AppointmentsManager({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {/* Inline Confirmation Dialog */}
       {confirmAction && (
-        <div
+        <Overlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/45 p-4"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="appt-confirm-title"
         >
           <div className="w-full max-w-md rounded-xl border border-sage-200 bg-white p-6 shadow-xl space-y-4">
@@ -1954,7 +1948,7 @@ export function AppointmentsManager({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

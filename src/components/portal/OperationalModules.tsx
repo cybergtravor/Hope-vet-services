@@ -796,7 +796,7 @@ export function FinanceModule() {
         onRefresh={() => void load()}
         loading={loading}
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'Total Invoiced', val: ugx(summary?.['totalInvoicedUgx']) },
           { label: 'Total Collected', val: ugx(summary?.['totalCollectedUgx']) },
@@ -894,7 +894,7 @@ export function ReportsModule() {
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">Reports</h1>
           <p className="mt-1 text-sm text-ink-600">
-            Live executive snapshot generated from Hope Veterinary Services PostgreSQL records.
+            Totals from the clinic’s saved records.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>

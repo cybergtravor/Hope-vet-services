@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 8 API routes: pharmacy inventory, batch/expiry tracking, immutable
+ * @fileoverview API routes: pharmacy inventory, batch/expiry tracking, immutable
  * stock movement ledger, Point of Sale (POS) checkout, returns, suppliers, purchase orders
  * (GRNs), supplier payments, and pharmacy profitability/valuation reports.
  *

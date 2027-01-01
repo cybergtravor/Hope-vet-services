@@ -20,11 +20,7 @@ export function cn(...inputs: ClassValue[]) {
 export function formatUgx(amount: number | string): string {
   const num = typeof amount === 'string' ? Number(amount) : amount;
   if (Number.isNaN(num)) return 'UGX 0';
-  return new Intl.NumberFormat('en-UG', {
-    style: 'currency',
-    currency: 'UGX',
-    maximumFractionDigits: 0,
-  }).format(num);
+  return `UGX ${Math.round(num).toLocaleString('en-UG')}`;
 }
 
 /**

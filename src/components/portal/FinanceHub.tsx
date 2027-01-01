@@ -1,9 +1,10 @@
 /**
- * @fileoverview Financial Management Hub (`FinanceHub`).
+ * @fileoverview Invoices and payments Hub (`FinanceHub`).
  * Manages invoices across all 12 revenue streams, reversal-only credit/void corrections,
  * customer payments, electronic payment verification (`mtn_momo`, `airtel_money`, `bank`,
  * `card`), printable receipts, and offline payment queueing.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -471,10 +472,10 @@ export function FinanceHub({
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Financial Management
+            Invoices and payments
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Branded invoicing, 12 revenue streams, payment verification, reversals, and cash registers.
+            What clients owe and what they have paid.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -491,7 +492,7 @@ export function FinanceHub({
           {canManage && tab === 'invoices' && (
             <Button type="button" size="sm" onClick={() => setShowInvoiceForm((v) => !v)}>
               <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
-              New Branded Invoice
+              New invoice
             </Button>
           )}
         </div>
@@ -516,27 +517,27 @@ export function FinanceHub({
       )}
 
       {/* Summary KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 print:hidden">
         <div className="rounded-lg border border-sage-200 bg-white p-5">
-          <p className="text-xs text-ink-500">Active Invoiced</p>
+          <p className="text-xs text-ink-500">Invoiced</p>
           <p className="mt-1.5 text-xl font-semibold text-ink-900 tabular-nums">
             {formatUgx(kpis.totalInvoiced)}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-5">
-          <p className="text-xs text-ink-500">Outstanding Receivables</p>
+          <p className="text-xs text-ink-500">Still owed</p>
           <p className="mt-1.5 text-xl font-semibold text-gold-700 tabular-nums">
             {formatUgx(kpis.outstanding)}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-5">
-          <p className="text-xs text-ink-500">Verified Collections</p>
+          <p className="text-xs text-ink-500">Received</p>
           <p className="mt-1.5 text-xl font-semibold text-forest-800 tabular-nums">
             {formatUgx(kpis.verifiedCollected)}
           </p>
         </div>
         <div className="rounded-lg border border-sage-200 bg-white p-5">
-          <p className="text-xs text-ink-500">Unverified Electronic</p>
+          <p className="text-xs text-ink-500">To check</p>
           <p className="mt-1.5 text-xl font-semibold text-ink-900 tabular-nums">
             {formatUgx(kpis.unverifiedTotal)}
           </p>
@@ -1170,7 +1171,7 @@ export function FinanceHub({
 
       {/* Reversal Modal */}
       {reversalTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:hidden">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:hidden">
           <form
             onSubmit={(e) => void handleSubmitReversal(e)}
             className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl"
@@ -1208,12 +1209,12 @@ export function FinanceHub({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {/* Branded Printable Invoice / Receipt Modal */}
       {printInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 overflow-y-auto print:static print:bg-white print:p-0">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 overflow-y-auto print:static print:bg-white print:p-0">
           <div className="w-full max-w-2xl rounded-lg border border-sage-200 bg-white p-8 shadow-xl print:max-w-none print:rounded-none print:border-0 print:shadow-none">
             <div className="flex items-center justify-between border-b border-sage-200 pb-4 mb-6 print:hidden">
               <span className="text-xs font-semibold text-ink-600">Branded Invoice Preview</span>
@@ -1346,12 +1347,12 @@ export function FinanceHub({
               Thank you for trusting {BUSINESS.name} — Compassionate Veterinary Care, {BUSINESS.cityRegion}.
             </p>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {/* Printable Payment Receipt Modal */}
       {printPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 overflow-y-auto print:static print:bg-white print:p-0">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 overflow-y-auto print:static print:bg-white print:p-0">
           <div className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl print:max-w-none print:rounded-none print:border-0 print:shadow-none">
             <div className="flex items-center justify-between border-b border-sage-200 pb-3 print:hidden">
               <span className="text-xs font-semibold text-ink-600">Payment Receipt Preview</span>
@@ -1414,7 +1415,7 @@ export function FinanceHub({
               Thank you for trusting {BUSINESS.name}.
             </p>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

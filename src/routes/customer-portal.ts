@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 10 API routes: authenticated Customer Portal endpoints.
+ * @fileoverview API routes: authenticated Customer Portal endpoints.
  *
  * Security invariant (CRITICAL — do not weaken):
  * Every endpoint resolves ownership EXCLUSIVELY through `resolveOwnCustomer(req.appUser)`
@@ -10,6 +10,7 @@
  * & QR-coded digital health passport, appointments (with 2-hour cancellation window),
  * service requests, read-only invoices/payments, and reminders/notifications.
  */
+import { recordClinicalAudit } from './clinical.ts';
 import { UPLOADS_DIR } from '../server/config.ts';
 import { clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
@@ -198,6 +199,12 @@ async function ensureApprovedCustomer(req: AuthRequest, res: express.Response) {
     return null;
   }
   return customer;
+}
+
+/** Keeps the first row for each key; with rows sorted newest first, that is the current dose. */
+function newestPer<T>(rows: T[], key: (row: T) => string | number): T[] {
+  const seen = new Set<string | number>();
+  return rows.filter((row) => !seen.has(key(row)) && seen.add(key(row)));
 }
 
 function buildCustomerNotifications(params: {
@@ -741,7 +748,10 @@ router.get('/customer/dashboard', requireAuth, async (req: AuthRequest, res) => 
     const upcomingAppts = myAppointments.filter(
       (a) => a.appointmentDate >= today && ['pending', 'approved', 'confirmed', 'rescheduled', 'in_progress'].includes(a.status),
     );
-    const vaxDue = vaxRows.filter((v) => v.nextDueDate && v.nextDueDate <= soon);
+    // A later dose replaces the earlier reminder.
+    const currentVax = newestPer(vaxRows, (v) => `${v.animalId}:${v.vaccineName.toLowerCase()}`);
+    const currentDewormings = newestPer(dwRows, (d) => d.animalId);
+    const vaxDue = currentVax.filter((v) => v.nextDueDate && v.nextDueDate <= soon);
     const outstandingBalanceUgx = myInvoices
       .filter((i) => !i.isReversed && i.status !== 'void')
       .reduce((sum, i) => sum + Number(i.outstandingUgx), 0);
@@ -791,13 +801,13 @@ router.get('/customer/dashboard', requireAuth, async (req: AuthRequest, res) => 
 
     const notifications = buildCustomerNotifications({
       upcomingAppointments: upcomingAppts,
-      vaccinations: vaxRows.map((v) => ({
+      vaccinations: currentVax.map((v) => ({
         id: v.id,
         animalName: animalNameMap.get(v.animalId) ?? 'Animal',
         vaccineName: v.vaccineName,
         nextDueDate: v.nextDueDate,
       })),
-      dewormings: dwRows.map((d) => ({
+      dewormings: currentDewormings.map((d) => ({
         id: d.id,
         animalName: animalNameMap.get(d.animalId) ?? 'Animal',
         productName: d.productName,
@@ -1039,11 +1049,26 @@ router.patch('/customer/animals/:id', requireAuth, async (req: AuthRequest, res)
     if (d.headCount !== undefined) patch['headCount'] = d.headCount;
     if (d.notes !== undefined) patch['notes'] = d.notes || null;
 
-    const [updated] = await db
-      .update(animals)
-      .set(patch)
-      .where(and(eq(animals.id, id), eq(animals.customerId, customer.id)))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const mine = and(eq(animals.id, id), eq(animals.customerId, customer.id));
+      const [before] = await tx.select().from(animals).where(mine).for('update');
+      if (!before) return null;
+      // A new version number makes a staff edit saved offline show up as a conflict.
+      const [after] = await tx.update(animals).set({ ...patch, version: before.version + 1 }).where(mine).returning();
+      const changed = Object.keys(patch).filter((key) => key !== 'updatedAt') as (keyof typeof before)[];
+      const pick = (row: typeof before) => Object.fromEntries(changed.map((key) => [key, row[key]]));
+      await recordClinicalAudit({
+        executor: tx,
+        entityType: 'animals',
+        entityId: id,
+        animalId: id,
+        action: 'updated_by_owner',
+        previousSnapshot: pick(before),
+        newSnapshot: pick(after),
+        user: req.appUser,
+      });
+      return after;
+    });
 
     if (!updated) {
       res.status(404).json({ error: 'Animal not found in your account.' });
@@ -1731,20 +1756,20 @@ router.get('/customer/notifications', requireAuth, async (req: AuthRequest, res)
       db.select().from(appointments).where(eq(appointments.customerId, customer.id)),
       db.select().from(invoices).where(eq(invoices.customerId, customer.id)),
       db.select().from(payments).where(eq(payments.customerId, customer.id)).orderBy(desc(payments.createdAt)).limit(20),
-      animalIds.length > 0 ? db.select().from(vaccinations).where(inArray(vaccinations.animalId, animalIds)) : Promise.resolve([]),
-      animalIds.length > 0 ? db.select().from(dewormings).where(inArray(dewormings.animalId, animalIds)) : Promise.resolve([]),
+      animalIds.length > 0 ? db.select().from(vaccinations).where(inArray(vaccinations.animalId, animalIds)).orderBy(desc(vaccinations.dateAdministered)) : Promise.resolve([]),
+      animalIds.length > 0 ? db.select().from(dewormings).where(inArray(dewormings.animalId, animalIds)).orderBy(desc(dewormings.dateAdministered)) : Promise.resolve([]),
       animalIds.length > 0 ? db.select().from(followUpVisits).where(inArray(followUpVisits.animalId, animalIds)) : Promise.resolve([]),
     ]);
 
     const notifications = buildCustomerNotifications({
       upcomingAppointments: myAppointments,
-      vaccinations: vaxRows.map((v) => ({
+      vaccinations: newestPer(vaxRows, (v) => `${v.animalId}:${v.vaccineName.toLowerCase()}`).map((v) => ({
         id: v.id,
         animalName: animalNameMap.get(v.animalId) ?? 'Animal',
         vaccineName: v.vaccineName,
         nextDueDate: v.nextDueDate,
       })),
-      dewormings: dwRows.map((d) => ({
+      dewormings: newestPer(dwRows, (d) => d.animalId).map((d) => ({
         id: d.id,
         animalName: animalNameMap.get(d.animalId) ?? 'Animal',
         productName: d.productName,

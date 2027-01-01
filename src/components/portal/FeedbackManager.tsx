@@ -3,6 +3,7 @@
  * Displays rating KPIs, lets authorised staff respond to or resolve evaluations,
  * and allows users with `cms.manage` to publish approved client feedback as website testimonials.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, MessageSquareQuote, RefreshCw, Star, X } from 'lucide-react';
 import { authFetch } from '@/src/lib/firebase.ts';
@@ -133,10 +134,10 @@ export function FeedbackManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Customer Feedback &amp; Evaluations
+            Client feedback
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Review verified client service ratings, follow up on concerns, and publish standout reviews.
+            What clients say after a visit.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
@@ -249,7 +250,7 @@ export function FeedbackManager({
       </div>
 
       {target && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitResponse(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">Respond to {target.customerName}</h2>
@@ -272,7 +273,7 @@ export function FeedbackManager({
               <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Send Response'}</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

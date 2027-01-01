@@ -38,18 +38,18 @@ const VIEW_LABELS: Record<DashboardViewKey, { label: string; title: string; subt
   },
   reception: {
     label: 'Receptionist',
-    title: 'Reception & Front-Desk Dashboard',
-    subtitle: 'Check-ins, check-outs, scheduling, customer enquiries, and on-call visit coordination.',
+    title: 'Reception',
+    subtitle: 'Who is coming today, messages and on-call requests.',
   },
   assistant: {
     label: 'Vet Assistant',
-    title: 'Veterinary Assistant Dashboard',
-    subtitle: 'Assigned appointments, ward observations, vaccination/deworming queues, and read-only instructions.',
+    title: 'Dashboard',
+    subtitle: 'Your appointments, animals in care and doses due.',
   },
   pharmacy: {
     label: 'Pharmacy & Shop',
-    title: 'Pharmacy & Shop Dashboard',
-    subtitle: 'Daily sales, prescription dispensing, stock & expiry alerts, suppliers, purchase orders, and returns.',
+    title: 'Pharmacy and shop',
+    subtitle: 'Today’s sales, medicines to dispense and stock to watch.',
   },
 };
 

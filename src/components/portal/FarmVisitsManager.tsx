@@ -4,6 +4,7 @@
  * veterinary farm visits with structured printable farm visit reports.
  * Supports offline creation queued via `queueOfflineMutation` (`farms`, `farm_visits`, `herd_events`).
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -512,10 +513,10 @@ export function FarmVisitsManager({
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Farm Management & Field Visits
+            Farms and visits
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Register client farms, track herd/flock census events, and issue structured printable farm visit reports offline or online.
+            Farms you look after, visits to them and changes in the herd.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -965,7 +966,7 @@ export function FarmVisitsManager({
 
       {/* Printable Farm Visit Report Modal */}
       {reportBundle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
           <div className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-xl bg-white shadow-xl p-6 space-y-5 print:max-h-none print:shadow-none print:rounded-none">
             <div className="flex items-start justify-between gap-4 border-b border-sage-200 pb-4">
               <div>
@@ -1107,7 +1108,7 @@ export function FarmVisitsManager({
               )}
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

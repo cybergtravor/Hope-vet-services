@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 6 API routes: logout/session revocation, live portal dashboard metrics,
+ * @fileoverview API routes: logout/session revocation, live portal dashboard metrics,
  * staff directory & pre-registration, dynamic RBAC role management, active device/session
  * controls, and operational portal endpoints (customers, suppliers, labs, farms, expenses).
  *
@@ -7,7 +7,8 @@
  * permissions from `rbac_roles` via `requirePermission(...)`.
  */
 import { periodTotals } from '../services/sales-ledger.ts';
-import { clinicToday, toClinicDate } from '../lib/clinic-date.ts';
+import { isLatestDeworming, isLatestVaccination } from '../services/preventive-care.ts';
+import { addDays, clinicToday, toClinicDate } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
 import express from 'express';
 import { and, count, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
@@ -57,12 +58,6 @@ const router = express.Router();
 
 const ACTIVE_APPOINTMENT_STATUSES = ['pending', 'approved', 'confirmed', 'rescheduled', 'in_progress'] as const;
 
-function addDaysIso(baseDate: string, days: number): string {
-  const d = new Date(`${baseDate}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 // --- Session logout & ping ---
 router.post('/auth/logout', requireAuth, async (req: AuthRequest, res) => {
   clearFileAccessCookie(res);
@@ -95,9 +90,9 @@ router.get(
     try {
       const todayIso = clinicToday();
       const startOfMonthIso = `${todayIso.slice(0, 7)}-01`;
-      const plus7Iso = addDaysIso(todayIso, 7);
-      const plus14Iso = addDaysIso(todayIso, 14);
-      const plus30Iso = addDaysIso(todayIso, 30);
+      const plus7Iso = addDays(todayIso, 7);
+      const plus14Iso = addDays(todayIso, 14);
+      const plus30Iso = addDays(todayIso, 30);
 
       const perms = new Set(req.appUser?.permissions ?? []);
       const isAdmin = req.appUser?.roleSlug === 'admin';
@@ -190,7 +185,7 @@ router.get(
               .from(appointments)
               .where(
                 and(
-                  gte(appointments.appointmentDate, addDaysIso(todayIso, 1)),
+                  gte(appointments.appointmentDate, addDays(todayIso, 1)),
                   lte(appointments.appointmentDate, plus7Iso),
                   inArray(appointments.status, [...ACTIVE_APPOINTMENT_STATUSES]),
                 ),
@@ -737,8 +732,8 @@ router.get(
   async (req: AuthRequest, res) => {
     try {
       const todayIso = clinicToday();
-      const plus14Iso = addDaysIso(todayIso, 14);
-      const plus30Iso = addDaysIso(todayIso, 30);
+      const plus14Iso = addDays(todayIso, 14);
+      const plus30Iso = addDays(todayIso, 30);
 
       const perms = new Set(req.appUser?.permissions ?? []);
       const isAdmin = req.appUser?.roleSlug === 'admin';
@@ -1286,15 +1281,6 @@ function mayAssignRole(req: AuthRequest, role: { slug: string; permissions: stri
   if (me.roleSlug === 'admin') return true;
   return role.slug !== 'admin' && role.permissions.every((p) => me.permissions.includes(p));
 }
-
-// A later dose of the same product replaces the earlier reminder; otherwise it stays overdue forever.
-const isLatestVaccination = sql`not exists (
-  select 1 from vaccinations later where later.animal_id = ${vaccinations.animalId}
-    and lower(later.vaccine_name) = lower(${vaccinations.vaccineName})
-    and later.date_administered > ${vaccinations.dateAdministered})`;
-const isLatestDeworming = sql`not exists (
-  select 1 from dewormings later where later.animal_id = ${dewormings.animalId}
-    and later.date_administered > ${dewormings.dateAdministered})`;
 
 const registerStaffSchema = z.object({
   email: z.string().trim().email('Valid email required').max(160),
@@ -2024,7 +2010,7 @@ router.post('/portal/expenses', requireAuth, requirePermission('expenses.manage'
 
 router.get('/portal/inventory', requireAuth, requirePermission('inventory.view'), async (_req, res) => {
   const todayIso = clinicToday();
-  const plus30Iso = addDaysIso(todayIso, 30);
+  const plus30Iso = addDays(todayIso, 30);
   const rows = await db.select().from(products).orderBy(products.name).limit(250);
   res.json({
     items: rows.map((p) => ({

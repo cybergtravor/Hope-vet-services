@@ -272,8 +272,7 @@ export function CmsManager({ canManage = true }: { canManage?: boolean } = {}) {
             Website content
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Manage services, shop products, blog articles, doctor portfolio, verified testimonials,
-            and business settings.
+            What visitors see on the public website.
           </p>
         </div>
 

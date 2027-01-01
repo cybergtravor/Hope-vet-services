@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 5 API routes: public appointment booking, slot availability checking,
+ * @fileoverview API routes: public appointment booking, slot availability checking,
  * booking reference lookup, contact form submissions, and staff triage/management endpoints.
  *
  * Key business rules:

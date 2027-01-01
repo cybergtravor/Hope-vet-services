@@ -12,6 +12,7 @@
  *   (and an inline response form when status is `needs_info`), matching server-side HTTP 403
  *   enforcement in `src/routes/customer-portal.ts`.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -1368,7 +1369,7 @@ export function CustomerPortalShell({
 
       {/* Edit Profile Modal */}
       {showProfileEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void handleSaveProfile(e)} className="w-full max-w-md rounded-xl bg-white p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-ink-900">My details</h3>
@@ -1420,7 +1421,7 @@ export function CustomerPortalShell({
               <Button type="submit">Save</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {isLocked && (

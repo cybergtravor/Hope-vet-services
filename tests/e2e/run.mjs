@@ -162,8 +162,8 @@ async function customerJourney() {
     await page.getByRole('link', { name: /New accounts/ }).first().click();
     await page.waitForURL('**/portal/customer-approvals');
     await page.getByText('Namu Tester').first().click();
-    await page.getByRole('button', { name: 'Approve Account' }).click();
-    await page.getByRole('button', { name: 'Confirm Approval' }).click();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await page.getByRole('button', { name: 'Approve account' }).click();
     await assertEventually(async () =>
       (await db.query('select approval_status from customers where email = $1', [email])).rows[0]?.approval_status === 'approved');
   });
@@ -184,6 +184,19 @@ async function customerJourney() {
       await page.locator('main h1, main h2').first().waitFor();
       await noSideScroll(page, `client ${tab}`);
     }
+  });
+  await test('a pop-up takes the keyboard focus and closes with Escape', async () => {
+    const { page } = customer;
+    await page.goto(`${BASE}/customer`);
+    const opener = page.getByRole('button', { name: 'My details' });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'My details' });
+    assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)));
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
+    assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)));
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.ok(await opener.evaluate((el) => el === document.activeElement));
   });
   await test('search finds the animal and opens its record', async () => {
     const { page } = clinic;
@@ -238,6 +251,17 @@ async function everyModule() {
       }
       assert.deepEqual(errors, []);
     })));
+  await test('a clinic list can be exported', async () => {
+    await page.goto(`${BASE}/portal/reports?tab=clinic`);
+    await page.selectOption('#rr-type', 'appointments');
+    await page.fill('#rr-to', `${new Date().getUTCFullYear() + 2}-12-31`);
+    await page.getByText('Visitor Tester').first().waitFor();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+    const text = fs.readFileSync(await file.path(), 'utf8');
+    assert.match(text, /Date,Time,Reference,Client/);
+    assert.match(text, /Visitor Tester/);
+    await shot(page, 'report');
+  });
   await context.close();
 }
 

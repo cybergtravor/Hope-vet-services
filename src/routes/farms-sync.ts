@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 11 API routes: offline-first snapshot download (`GET /api/sync/pull`),
+ * @fileoverview API routes: offline-first snapshot download (`GET /api/sync/pull`),
  * queued binary file upload (`POST /api/sync/upload-file`), farm/farm-visit CRUD, and
  * offline mutation handlers invoked by `POST /api/sync/push` in `server.ts`.
  *

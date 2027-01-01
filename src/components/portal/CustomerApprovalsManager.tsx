@@ -12,6 +12,7 @@
  * - Every decision writes an immutable entry to `customer_approval_history` displaying
  *   who reviewed/approved the account, their role, the reason, and the exact timestamp.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
@@ -352,10 +353,10 @@ export function CustomerApprovalsManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Customer Account Approvals
+            New accounts
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Review self-registered clients, verify contact details, approve or manage portal access, and inspect the full audit trail.
+            Check who registered online and approve them.
           </p>
         </div>
         <Button
@@ -366,7 +367,7 @@ export function CustomerApprovalsManager({
           onClick={() => void loadList()}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Refresh Queue
+          Refresh
         </Button>
       </div>
 
@@ -504,10 +505,10 @@ export function CustomerApprovalsManager({
             <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-sage-300 bg-white p-8 text-center">
               <UserCheck className="h-8 w-8 text-sage-400" aria-hidden="true" />
               <p className="mt-3 font-display text-sm font-semibold text-ink-900">
-                Select a customer to review
+                Select a client
               </p>
               <p className="mt-1 max-w-sm text-xs text-ink-500">
-                Open any applicant from the list to verify their contact details, approve or reject the registration, or review past approval history.
+                Their details and history show here.
               </p>
             </div>
           ) : detailLoading && !detailCustomer ? (
@@ -700,7 +701,7 @@ export function CustomerApprovalsManager({
                     onClick={() => openDecisionModal('approve')}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Approve Account
+                    Approve
                   </Button>
                 )}
 
@@ -715,7 +716,7 @@ export function CustomerApprovalsManager({
                       onClick={() => openDecisionModal('request_info')}
                     >
                       <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                      Request More Info
+                      Ask for more information
                     </Button>
                     <Button
                       type="button"
@@ -741,7 +742,7 @@ export function CustomerApprovalsManager({
                     onClick={() => openDecisionModal('suspend')}
                   >
                     <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                    Suspend Account
+                    Suspend
                   </Button>
                 )}
 
@@ -753,7 +754,7 @@ export function CustomerApprovalsManager({
                     onClick={() => openDecisionModal('reactivate')}
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reactivate Account
+                    Reactivate
                   </Button>
                 )}
               </div>
@@ -803,7 +804,7 @@ export function CustomerApprovalsManager({
 
       {/* Decision Confirmation Modal */}
       {actionModal && detailCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form
             onSubmit={(e) => void handleExecuteDecision(e)}
             className="w-full max-w-md rounded-xl bg-white p-6 space-y-4 shadow-xl"
@@ -880,9 +881,9 @@ export function CustomerApprovalsManager({
                 {actionBusy
                   ? 'Saving…'
                   : actionModal === 'approve'
-                    ? 'Confirm Approval'
+                    ? 'Approve account'
                     : actionModal === 'reject'
-                      ? 'Confirm Rejection'
+                      ? 'Reject account'
                       : actionModal === 'request_info'
                         ? 'Send Request'
                         : actionModal === 'suspend'
@@ -891,7 +892,7 @@ export function CustomerApprovalsManager({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

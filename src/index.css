@@ -148,3 +148,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Dates, references and amounts stay on one line in tables. */
+td.tabular-nums,
+td.font-mono,
+td > .tabular-nums,
+td > .font-mono {
+  white-space: nowrap;
+}

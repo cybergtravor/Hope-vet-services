@@ -3,6 +3,7 @@
  * Manages product records, categories, batch receipts (`product_batches`), expiry alerts
  * (expired & near-expiry within 60 days), and FEFO stock visibility.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, PackagePlus, Pill, Plus, ShieldAlert, X } from 'lucide-react';
 import { authFetch } from '@/src/lib/firebase.ts';
@@ -282,22 +283,22 @@ export function PharmacyCatalogBatches({
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
           <p className="mt-1 text-sm text-ink-600">
-            Product catalogue, custom categories, batch expiry control, and prescription dispensing.
+            Products, batches, expiry dates and dispensing.
           </p>
         </div>
         {canManageCatalog && tab === 'catalogue' && (
           <Button type="button" onClick={() => setShowProdForm((v) => !v)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            {showProdForm ? 'Hide Form' : 'Register Product'}
+            {showProdForm ? 'Hide Form' : 'Add product'}
           </Button>
         )}
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-sage-200 pb-3">
         {[
-          { id: 'catalogue', label: `Product Catalogue (${products.length})` },
-          { id: 'batches', label: `Batches & Expiry (${expiredBatches.length + nearExpiryBatches.length} alerts)` },
-          { id: 'dispensing', label: `Prescription Dispensing (${rxRows.filter((r) => r.status === 'pending').length} pending)` },
+          { id: 'catalogue', label: `Products (${products.length})` },
+          { id: 'batches', label: `Batches and expiry (${expiredBatches.length + nearExpiryBatches.length} alerts)` },
+          { id: 'dispensing', label: `Dispensing (${rxRows.filter((r) => r.status === 'pending').length} pending)` },
         ].map((item) => (
           <button
             key={item.id}
@@ -430,7 +431,7 @@ export function PharmacyCatalogBatches({
                 </label>
               </div>
               <div className="flex gap-2">
-                <Button type="submit">{editingId ? 'Save Changes' : 'Register Product'}</Button>
+                <Button type="submit">{editingId ? 'Save Changes' : 'Add product'}</Button>
                 <Button type="button" variant="outline" onClick={resetProductForm}>Cancel</Button>
               </div>
             </form>
@@ -771,7 +772,7 @@ export function PharmacyCatalogBatches({
 
       {/* Batch-Aware Dispense Modal */}
       {dispenseTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitDispense(e)} className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold text-ink-900">
@@ -840,7 +841,7 @@ export function PharmacyCatalogBatches({
               <Button type="submit">Confirm Dispense</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );

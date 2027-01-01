@@ -3,6 +3,7 @@
  * `/blog/:slug`) pages. Shop hides expired stock and unapproved prices (enforced by
  * `GET /api/public/catalog`). Blog renders only published CMS articles from PostgreSQL.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useEffect, useState } from 'react';
 import {
@@ -100,9 +101,7 @@ function ProductEnquiryModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <Overlay
       aria-labelledby="enquiry-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 backdrop-blur-xs"
     >
@@ -241,7 +240,7 @@ function ProductEnquiryModal({
           </form>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }
 

@@ -1,5 +1,5 @@
 /**
- * @fileoverview Shared In-App Notification Centre for Staff & Customer Portals.
+ * @fileoverview Shared In-App Notifications for Staff & Customer Portals.
  *
  * Features:
  * - Persistent Inbox with unread/category/search filters & confidentiality-safe previews.
@@ -7,6 +7,7 @@
  * - Honest external Delivery Status log (Email / SMS / WhatsApp) — never fabricates delivery.
  * - Per-user Notification Preferences including `hideClinicalPreviews` (default ON).
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -656,12 +657,12 @@ export function NotificationCenter({
         <div>
           <h1 className="font-display text-2xl font-bold text-ink-900 flex items-center gap-2">
             <Bell className="h-6 w-6 text-forest-800" aria-hidden="true" />
-            Notification Centre
+            Notifications
           </h1>
           <p className="mt-1 text-xs text-ink-600">
             {mode === 'staff'
-              ? 'Operational alerts, pending approvals, clinical follow-ups, inventory warnings, sync failures, and customer communication logs.'
-              : 'Account updates, appointment confirmations, vaccination & deworming reminders, invoices, receipts, and confidential care instructions.'}
+              ? 'Alerts about clients, animals and stock.'
+              : 'Reminders and updates from the clinic.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -672,7 +673,7 @@ export function NotificationCenter({
               onClick={() => setShowCompose(true)}
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              Send Vet Instruction
+              Send an instruction
             </Button>
           )}
           <Button
@@ -693,7 +694,7 @@ export function NotificationCenter({
               onClick={() => void handleMarkAllRead()}
             >
               <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Mark All Read ({unreadCount})
+              Mark all read ({unreadCount})
             </Button>
           )}
         </div>
@@ -736,7 +737,7 @@ export function NotificationCenter({
                 {channels.email.configured ? 'Configured' : 'Not configured'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-ink-600">{channels.email.configured ? 'Resend API active.' : 'Delivery skipped until server keys are set.'}</p>
+            <p className="mt-1 text-xs text-ink-600">{channels.email.configured ? 'Resend API active.' : 'Not set up yet.'}</p>
           </div>
           <div className={`rounded-lg border p-3 text-xs ${channels.sms.configured ? 'border-forest-200 bg-white' : 'border-sage-200 bg-sage-50/70'}`}>
             <div className="flex items-center justify-between font-semibold text-ink-900">
@@ -745,7 +746,7 @@ export function NotificationCenter({
                 {channels.sms.configured ? 'Configured' : 'Not configured'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-ink-600">{channels.sms.configured ? "Africa's Talking active." : 'Delivery skipped until server keys are set.'}</p>
+            <p className="mt-1 text-xs text-ink-600">{channels.sms.configured ? "Africa's Talking active." : 'Not set up yet.'}</p>
           </div>
           <div className={`rounded-lg border p-3 text-xs ${channels.whatsapp.configured ? 'border-forest-200 bg-white' : 'border-sage-200 bg-sage-50/70'}`}>
             <div className="flex items-center justify-between font-semibold text-ink-900">
@@ -754,7 +755,7 @@ export function NotificationCenter({
                 {channels.whatsapp.configured ? 'Configured' : 'Not configured'}
               </span>
             </div>
-            <p className="mt-1 text-xs text-ink-600">{channels.whatsapp.configured ? 'Cloud API active.' : 'Delivery skipped until server keys are set.'}</p>
+            <p className="mt-1 text-xs text-ink-600">{channels.whatsapp.configured ? 'Cloud API active.' : 'Not set up yet.'}</p>
           </div>
         </div>
       )}
@@ -1021,7 +1022,7 @@ export function NotificationCenter({
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {[
-                { key: 'inAppEnabled' as const, label: 'In-App Notification Centre', hint: 'Recommended for instant clinic updates' },
+                { key: 'inAppEnabled' as const, label: 'In-App Notifications', hint: 'Recommended for instant clinic updates' },
                 { key: 'emailEnabled' as const, label: 'Email Notifications', hint: channels?.email.configured ? 'Provider active' : 'Requires server email setup' },
                 { key: 'smsEnabled' as const, label: 'SMS Alerts', hint: channels?.sms.configured ? 'Provider active' : 'Requires server SMS setup' },
                 { key: 'whatsappEnabled' as const, label: 'WhatsApp Messages', hint: channels?.whatsapp.configured ? 'Provider active' : 'Requires server WhatsApp setup' },
@@ -1094,7 +1095,7 @@ export function NotificationCenter({
 
       {/* COMPOSE VET INSTRUCTION MODAL (Staff Only) */}
       {showCompose && canSendInstruction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-lg rounded-xl border border-sage-200 bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-sage-100 px-5 py-3.5">
               <h2 className="font-display text-base font-bold text-ink-900">
@@ -1202,7 +1203,7 @@ export function NotificationCenter({
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

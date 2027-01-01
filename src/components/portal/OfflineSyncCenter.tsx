@@ -1,7 +1,7 @@
 /**
  * @fileoverview Offline Synchronisation & Device Security Center (`OfflineSyncCenter`).
  * Displays pending/failed/conflicted IndexedDB queue items, pending file uploads,
- * server `sync_logs` audit history, manual Sync Now / Pull Snapshot triggers,
+ * server `sync_logs` audit history, manual Send now / Pull Snapshot triggers,
  * conflict resolution actions, and device-local Quick-Unlock PIN / auto-lock controls.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -459,10 +459,10 @@ export function OfflineSyncCenter() {
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Offline Synchronisation Center
+            Offline records
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Manage local IndexedDB storage, sync queues, conflict resolution, offline reports, and device security.
+            Work saved on this device and what is waiting to be sent.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +475,7 @@ export function OfflineSyncCenter() {
               disabled={!isOnline || pullBusy}
             >
               <HardDriveDownload className="h-4 w-4" aria-hidden="true" />
-              {pullBusy ? 'Downloading…' : 'Cache My Role Data'}
+              {pullBusy ? 'Downloading…' : 'Save records for offline'}
             </Button>
           )}
           <Button
@@ -485,7 +485,7 @@ export function OfflineSyncCenter() {
             disabled={!isOnline || isSyncing}
           >
             <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {isSyncing ? 'Synchronising…' : 'Sync Now'}
+            {isSyncing ? 'Synchronising…' : 'Send now'}
           </Button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 /**
- * @fileoverview Phase 7 API routes: comprehensive veterinary clinical management.
+ * @fileoverview API routes: comprehensive veterinary clinical management.
  *
  * Covers:
  * - Configurable species list (`species_configs`, seeded idempotently via `ensureDefaultSpecies`).
@@ -9,6 +9,7 @@
  * - Vaccinations, dewormings, reminders, lab orders, surgeries, hospitalisations,
  *   patient attachments, and follow-up visits.
  */
+import { isLatestDeworming, isLatestVaccination } from '../services/preventive-care.ts';
 import { UPLOADS_DIR } from '../server/config.ts';
 import { addDays, clinicToday } from '../lib/clinic-date.ts';
 import crypto from 'crypto';
@@ -2281,7 +2282,7 @@ router.get('/clinic/reminders', requireAuth, requirePermission('vaccinations.vie
         .from(vaccinations)
         .leftJoin(animals, eq(vaccinations.animalId, animals.id))
         .leftJoin(customers, eq(animals.customerId, customers.id))
-        .where(and(isNotNull(vaccinations.nextDueDate), lte(vaccinations.nextDueDate, horizon)))
+        .where(and(isNotNull(vaccinations.nextDueDate), lte(vaccinations.nextDueDate, horizon), isLatestVaccination))
         .orderBy(asc(vaccinations.nextDueDate))
         .limit(50),
       db
@@ -2296,7 +2297,7 @@ router.get('/clinic/reminders', requireAuth, requirePermission('vaccinations.vie
         .from(dewormings)
         .leftJoin(animals, eq(dewormings.animalId, animals.id))
         .leftJoin(customers, eq(animals.customerId, customers.id))
-        .where(and(isNotNull(dewormings.nextDueDate), lte(dewormings.nextDueDate, horizon)))
+        .where(and(isNotNull(dewormings.nextDueDate), lte(dewormings.nextDueDate, horizon), isLatestDeworming))
         .orderBy(asc(dewormings.nextDueDate))
         .limit(50),
     ]);

@@ -272,23 +272,23 @@ export function VeterinarianDashboard({
       {canViewFinance && (
         <div className="grid gap-4 sm:grid-cols-3">
           <KpiTile
-            label="Daily Revenue"
+            label="Today’s income"
             value={formatUgx(m?.dailyRevenueUgx)}
             sub="Collected today"
             icon={Wallet}
             onClick={() => onSelectModule('finance')}
           />
           <KpiTile
-            label="Monthly Revenue"
+            label="This month’s income"
             value={formatUgx(m?.monthlyRevenueUgx)}
             sub="Current month collections"
             icon={Wallet}
             onClick={() => onSelectModule('finance')}
           />
           <KpiTile
-            label="Outstanding Invoices"
+            label="Still owed"
             value={formatUgx(m?.outstandingInvoicesTotalUgx)}
-            sub={`${m?.outstandingInvoicesCount ?? 0} awaiting settlement`}
+            sub={`${m?.outstandingInvoicesCount ?? 0} unpaid`}
             icon={AlertTriangle}
             highlight={(m?.outstandingInvoicesCount ?? 0) > 0}
             onClick={() => onSelectModule('finance')}
@@ -299,7 +299,7 @@ export function VeterinarianDashboard({
       {/* Appointments, Approvals & On-Call */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Today's & Upcoming Appointments"
+          title="Today and next"
           icon={Calendar}
           actionLabel="Schedule"
           onAction={() => onSelectModule('appointments', { subTab: 'appointments' })}
@@ -333,7 +333,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Emergency & On-Call Requests"
+          title="On-call requests"
           icon={Phone}
           actionLabel="Open queue"
           onAction={() => onSelectModule('appointments', { subTab: 'on_call' })}
@@ -416,7 +416,7 @@ export function VeterinarianDashboard({
           </SectionCard>
         ) : (
           <SectionCard
-            title="Reminders & Alerts"
+            title="Reminders"
             icon={AlertTriangle}
             actionLabel="View inventory"
             onAction={() => onSelectModule('inventory')}
@@ -440,7 +440,7 @@ export function VeterinarianDashboard({
       {/* Consultations, Follow-Ups & Reminders */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Recent Clinical Records"
+          title="Recent consultations"
           icon={Stethoscope}
           actionLabel="Consultations"
           onAction={() => onSelectModule('consultations')}
@@ -471,7 +471,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Animals Requiring Follow-Up"
+          title="Animals to follow up"
           icon={ClipboardList}
           actionLabel="Patients"
           onAction={() => onSelectModule('patients')}
@@ -500,7 +500,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Vaccination & Deworming Reminders"
+          title="Doses due"
           icon={Syringe}
           actionLabel="Open tracker"
           onAction={() => onSelectModule('vaccinations')}
@@ -551,7 +551,7 @@ export function VeterinarianDashboard({
       {/* Prescriptions, Laboratory, Surgery & Hospitalisation */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Prescription Management"
+          title="Prescriptions"
           icon={FileText}
           actionLabel="Manage Rx"
           onAction={() => onSelectModule('prescriptions')}
@@ -584,7 +584,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Laboratory Orders"
+          title="Laboratory tests"
           icon={FlaskConical}
           actionLabel="Open Lab"
           onAction={() => onSelectModule('laboratory')}
@@ -621,7 +621,7 @@ export function VeterinarianDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Surgery & Hospitalisation"
+          title="Surgery and admissions"
           icon={HeartPulse}
           actionLabel="Open ward"
           onAction={() => onSelectModule('surgery')}
@@ -717,9 +717,9 @@ export function AdministratorDashboard({
   return (
     <div className="space-y-6">
       {/* Row 1: Financial Overview */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <KpiTile
-          label="Daily Revenue"
+          label="Today’s income"
           value={formatUgx(m?.dailyRevenueUgx)}
           sub="Collected today"
           icon={Wallet}
@@ -727,7 +727,7 @@ export function AdministratorDashboard({
           onClick={() => onSelectModule('finance')}
         />
         <KpiTile
-          label="Monthly Revenue"
+          label="This month’s income"
           value={formatUgx(m?.monthlyRevenueUgx)}
           sub="Current calendar month"
           icon={Wallet}
@@ -735,17 +735,17 @@ export function AdministratorDashboard({
           onClick={() => onSelectModule('finance')}
         />
         <KpiTile
-          label="Monthly Expenses"
+          label="This month’s expenses"
           value={formatUgx(m?.monthlyExpensesUgx)}
-          sub="Recorded operational spend"
+          sub="Money spent by the clinic"
           icon={Receipt}
           loading={loading && !data}
           onClick={() => onSelectModule('expenses')}
         />
         <KpiTile
-          label="Outstanding Invoices"
+          label="Still owed"
           value={formatUgx(m?.outstandingInvoicesTotalUgx)}
-          sub={`${m?.outstandingInvoicesCount ?? 0} awaiting settlement`}
+          sub={`${m?.outstandingInvoicesCount ?? 0} unpaid`}
           highlight={(m?.outstandingInvoicesCount ?? 0) > 0}
           icon={AlertTriangle}
           loading={loading && !data}
@@ -764,7 +764,7 @@ export function AdministratorDashboard({
           onClick={() => onSelectModule('employees')}
         />
         <KpiTile
-          label="Customers & Approvals"
+          label="Clients and approvals"
           value={m?.totalCustomers ?? 0}
           sub={`${m?.pendingCustomerApprovals ?? 0} pending review`}
           highlight={(m?.pendingCustomerApprovals ?? 0) > 0}
@@ -803,7 +803,7 @@ export function AdministratorDashboard({
       {/* Row 3: Approvals, Inventory Alerts & Sync Status */}
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Account Approvals"
+          title="New accounts"
           icon={UserCheck}
           actionLabel="Manage"
           onAction={() => onSelectModule('customer_approvals')}
@@ -1064,7 +1064,7 @@ export function ReceptionistDashboard({
       {/* Front-desk Queue */}
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Today's Check-In & Check-Out Queue"
+          title="Arrivals and departures today"
           icon={Calendar}
           actionLabel="Manage Check-In"
           onAction={() => onSelectModule('appointments', { subTab: 'appointments' })}
@@ -1103,7 +1103,7 @@ export function ReceptionistDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Upcoming Appointments"
+          title="Upcoming appointments"
           icon={Clock}
           actionLabel="Schedule new"
           onAction={() => onSelectModule('appointments', { subTab: 'appointments' })}
@@ -1140,7 +1140,7 @@ export function ReceptionistDashboard({
       {/* Enquiries & On-Call */}
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Customer Enquiries & Messages"
+          title="Messages from clients"
           icon={MessageCircle}
           actionLabel="View messages"
           onAction={() => onSelectModule('appointments', { subTab: 'messages' })}
@@ -1173,7 +1173,7 @@ export function ReceptionistDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Pending On-Call Visit Requests"
+          title="On-call requests waiting"
           icon={Phone}
           actionLabel="Triage queue"
           onAction={() => onSelectModule('appointments', { subTab: 'on_call' })}
@@ -1300,7 +1300,7 @@ export function AssistantDashboard({
 
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Today's Appointments"
+          title="Today’s appointments"
           icon={Calendar}
           actionLabel="View schedule"
           onAction={() => onSelectModule('appointments')}
@@ -1323,7 +1323,7 @@ export function AssistantDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Hospitalised Animals & Observations"
+          title="Animals staying at the clinic"
           icon={HeartPulse}
           actionLabel="Update observations"
           onAction={() => onSelectModule('surgery')}
@@ -1357,7 +1357,7 @@ export function AssistantDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Follow-Up Tasks"
+          title="Follow-ups"
           icon={ClipboardList}
           actionLabel="Open patients"
           onAction={() => onSelectModule('patients')}
@@ -1388,7 +1388,7 @@ export function AssistantDashboard({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard
-          title="Vaccination & Deworming Assistance"
+          title="Doses due"
           icon={Syringe}
           actionLabel="Record assistance"
           onAction={() => onSelectModule('vaccinations')}
@@ -1428,7 +1428,7 @@ export function AssistantDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Veterinary Instructions & Rx (Read-Only)"
+          title="Vet’s instructions"
           icon={FileText}
           actionLabel="View Rx"
           onAction={() => onSelectModule('prescriptions')}
@@ -1568,7 +1568,7 @@ export function PharmacyShopDashboard({
 
       <div className="grid gap-6 lg:grid-cols-3">
         <SectionCard
-          title="Prescription Dispensing Queue"
+          title="Medicines to dispense"
           icon={Pill}
           actionLabel="Open dispensing"
           onAction={() => onSelectModule('pharmacy')}
@@ -1601,7 +1601,7 @@ export function PharmacyShopDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Low-Stock Products"
+          title="Low stock"
           icon={Boxes}
           actionLabel="Adjust stock"
           onAction={() => onSelectModule('inventory')}
@@ -1626,7 +1626,7 @@ export function PharmacyShopDashboard({
         </SectionCard>
 
         <SectionCard
-          title="Expiring Batches (30d)"
+          title="Expiring within 30 days"
           icon={AlertTriangle}
           actionLabel="Batch tracking"
           onAction={() => onSelectModule('pharmacy')}
@@ -1653,7 +1653,7 @@ export function PharmacyShopDashboard({
 
       {/* Recent Sales / Stock Movements */}
       <SectionCard
-        title="Recent Sales & Stock Movements"
+        title="Recent sales and stock movements"
         icon={Receipt}
         actionLabel="POS & Sales History"
         onAction={() => onSelectModule('pos')}

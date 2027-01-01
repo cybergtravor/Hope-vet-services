@@ -6,6 +6,7 @@
  * - `ClinicLaboratoryManager`: Lab order tracking, results, attachments, and verification.
  * - `SurgeryHospitalisationManager`: Surgical procedures and inpatient ward admissions/discharges.
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FilePenLine, Lock, Plus, Printer, Receipt, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
@@ -305,13 +306,13 @@ export function ConsultationsManager({
             Consultations
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Record clinical examinations, vitals, diagnoses, treatment plans, and signed vet notes.
+            Findings, diagnosis and treatment for each visit.
           </p>
         </div>
         {canManage && (
           <Button type="button" onClick={() => { resetForm(); setShowForm((v) => !v); }}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            {showForm ? 'Close Form' : 'New Consultation'}
+            {showForm ? 'Close form' : 'New consultation'}
           </Button>
         )}
       </div>
@@ -826,13 +827,13 @@ export function PrescriptionsManager({
             Prescriptions
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Structured prescribing with veterinary authorisation controls, non-destructive amendment chains, and dispensing audit.
+            Medicines prescribed and what has been given out.
           </p>
         </div>
         {canManage && (
           <Button type="button" onClick={() => setShowForm((v) => !v)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            {showForm ? 'Close Form' : 'Issue Prescription'}
+            {showForm ? 'Close form' : 'New prescription'}
           </Button>
         )}
       </div>
@@ -933,7 +934,7 @@ export function PrescriptionsManager({
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
-            <Button type="submit">{isOnline ? 'Issue Prescription' : 'Save Prescription Offline'}</Button>
+            <Button type="submit">{isOnline ? 'New prescription' : 'Save Prescription Offline'}</Button>
           </div>
         </form>
       )}
@@ -1045,7 +1046,7 @@ export function PrescriptionsManager({
       </section>
 
       {amending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4">
           <form onSubmit={(e) => void submitAmend(e)} className="w-full max-w-lg rounded-lg border border-sage-200 bg-white p-6 space-y-4 shadow-xl">
             <h3 className="font-display text-lg font-bold text-ink-900">
               Amend Prescription #{amending.id}
@@ -1072,7 +1073,7 @@ export function PrescriptionsManager({
               <Button type="submit">Save Amendment</Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
 
       {printing && printingAnimal && (
@@ -1199,10 +1200,10 @@ export function VaccinationsDewormingManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Vaccinations &amp; Deworming
+            Vaccination and deworming
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Track immunisations, deworming doses, batch numbers, upcoming reminders, and printable certificates.
+            Doses given and when the next is due.
           </p>
         </div>
         <div className="flex gap-2">
@@ -1406,7 +1407,7 @@ export function ClinicLaboratoryManager({ canManage }: { canManage: boolean }) {
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">Laboratory</h1>
         <p className="mt-1 text-sm text-ink-600">
-          Manage test requests, categories, diagnostic results, and clinician verification.
+          Tests requested and their results.
         </p>
       </div>
       {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800" role="alert">{error}</div>}
@@ -1623,10 +1624,10 @@ export function SurgeryHospitalisationManager({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900">
-            Surgery &amp; Inpatient Care
+            Surgery and admissions
           </h1>
           <p className="mt-1 text-sm text-ink-600">
-            Track surgical procedures, admissions, monitoring notes, and discharge reports.
+            Operations and animals staying at the clinic.
           </p>
         </div>
         <div className="flex gap-2">

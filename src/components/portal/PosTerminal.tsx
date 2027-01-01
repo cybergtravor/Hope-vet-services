@@ -4,6 +4,7 @@
  * checkout, printable receipts (`BUSINESS` branding), customer returns, reconciliation flags,
  * and offline-first sale queueing backed by IndexedDB (`sales`, `saleItems`, `syncQueue`).
  */
+import { Overlay } from '@/src/components/ui/overlay.tsx';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
@@ -1207,7 +1208,7 @@ export function PosTerminal({
 
       {/* Printable Receipt / Invoice Modal */}
       {receiptDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:static print:bg-white print:p-0">
           <div className="w-full max-w-md rounded-lg border border-sage-200 bg-white p-6 space-y-4 print:border-0 print:max-w-full print:shadow-none">
             <div className="text-center border-b border-sage-200 pb-3">
               <h2 className="font-display text-lg font-bold text-forest-900">{BUSINESS.name}</h2>
@@ -1296,12 +1297,12 @@ export function PosTerminal({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {/* Return / Refund Modal */}
       {returnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:hidden">
+        <Overlay className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4 print:hidden">
           <form
             onSubmit={(e) => void submitReturn(e)}
             className="w-full max-w-lg rounded-lg border border-sage-200 bg-white p-6 space-y-4"
@@ -1381,7 +1382,7 @@ export function PosTerminal({
               </Button>
             </div>
           </form>
-        </div>
+        </Overlay>
       )}
     </div>
   );
