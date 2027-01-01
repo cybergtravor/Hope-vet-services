@@ -15,7 +15,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { Router } from 'express';
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, ilike, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, or, ilike, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { safeCreateNotification } from '../lib/notifications.ts';
@@ -84,7 +84,7 @@ function parseId(raw: string): number | null {
 
 export function generateAnimalCode(): string {
   const year = new Date().getFullYear();
-  const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `HVS-ANM-${year}-${suffix}`;
 }
 
@@ -457,8 +457,9 @@ router.get('/clinic/options', requireAuth, async (req: AuthRequest, res) => {
               location: customers.location,
             })
             .from(customers)
+            .where(ne(customers.approvalStatus, 'merged'))
             .orderBy(asc(customers.fullName))
-            .limit(300)
+            .limit(1000)
         : Promise.resolve([]),
       canViewFarms
         ? db

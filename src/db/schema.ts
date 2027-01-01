@@ -117,7 +117,7 @@ export const customers = pgTable('customers', {
   customerType: text('customer_type').notNull().default('individual'), // individual | farm | commercial
   notes: text('notes'),
   // Customer self-registration & veterinarian approval workflow fields
-  approvalStatus: text('approval_status').notNull().default('approved'), // pending_approval | needs_info | approved | rejected | suspended
+  approvalStatus: text('approval_status').notNull().default('approved'), // pending_approval | needs_info | approved | rejected | suspended | merged (application linked to a clinic record)
   phoneNormalized: text('phone_normalized'),
   altContactName: text('alt_contact_name'),
   altContactPhone: text('alt_contact_phone'),

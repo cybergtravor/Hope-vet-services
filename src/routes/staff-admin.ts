@@ -969,7 +969,9 @@ router.get(
         const rows = await db
           .select({ id: customers.id, fullName: customers.fullName, phone: customers.phone })
           .from(customers)
-          .where(sql`lower(${customers.fullName}) like ${pattern} OR ${customers.phone} like ${pattern}`)
+          .where(
+            sql`(lower(${customers.fullName}) like ${pattern} OR ${customers.phone} like ${pattern}) AND ${customers.approvalStatus} <> 'merged'`,
+          )
           .limit(5);
         rows.forEach((r) =>
           results.push({
@@ -1664,7 +1666,12 @@ router.patch('/auth/devices/:id', requireAuth, async (req: AuthRequest, res) => 
 
 // --- Live Operational Modules (Real Database Records) ---
 router.get('/portal/customers', requireAuth, requirePermission('customers.view'), async (_req, res) => {
-  const rows = await db.select().from(customers).orderBy(desc(customers.createdAt)).limit(150);
+  const rows = await db
+    .select()
+    .from(customers)
+    .where(ne(customers.approvalStatus, 'merged'))
+    .orderBy(desc(customers.createdAt))
+    .limit(500);
   res.json({ items: rows });
 });
 
@@ -1973,7 +1980,7 @@ router.post('/portal/expenses', requireAuth, requirePermission('expenses.manage'
   }
   const isElectronic = ['mtn_momo', 'airtel_money', 'bank', 'card'].includes(parsed.data.paymentMethod);
   const datePart = parsed.data.expenseDate.replace(/-/g, '').slice(2);
-  const refSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const refSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
   const [created] = await db
     .insert(expenses)
     .values({

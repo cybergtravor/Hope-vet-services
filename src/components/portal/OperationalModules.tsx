@@ -6,6 +6,7 @@
 import { clinicToday } from '@/src/lib/clinic-date.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Plus, Printer, RefreshCw, WifiOff } from 'lucide-react';
+import { isOnlineNow } from '@/src/lib/connectivity.ts';
 import { authFetch } from '@/src/lib/firebase.ts';
 import { offlineDb } from '@/src/lib/offline-db.ts';
 import { queueOfflineMutation } from '@/src/lib/sync-engine.ts';
@@ -725,7 +726,7 @@ export function FinanceModule() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (!isOnlineNow()) {
         const [cachedInv, cachedPay, cachedExp] = await Promise.all([
           offlineDb.invoices.toArray(),
           offlineDb.payments.toArray(),
@@ -809,7 +810,7 @@ export function ReportsModule() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (!isOnlineNow()) {
       Promise.all([
         offlineDb.animals.count(),
         offlineDb.appointments.toArray(),

@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { isOnlineNow } from '@/src/lib/connectivity.ts';
 import { authFetch } from '@/src/lib/firebase.ts';
 import { offlineDb } from '@/src/lib/offline-db.ts';
 import type {
@@ -192,7 +193,7 @@ export function AnimalProfileView({
       return true;
     };
 
-    if ((typeof navigator !== 'undefined' && !navigator.onLine) || animalId < 0) {
+    if (!isOnlineNow() || animalId < 0) {
       const ok = await loadOfflineBundle();
       if (!ok) setError('Animal profile is not available in this device cache yet.');
       setLoading(false);

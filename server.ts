@@ -3,6 +3,7 @@
  * production) and shuts down cleanly. The API itself is assembled in `src/server/app.ts`.
  */
 import 'dotenv/config';
+import fs from 'node:fs';
 import path from 'path';
 import express from 'express';
 import { createPool } from './src/db/index.ts';
@@ -42,6 +43,11 @@ async function startServer() {
         },
       }),
     );
+    // Link previews need an absolute image address.
+    const siteUrl = process.env['APP_URL']?.trim().replace(/\/+$/, '') ?? '';
+    const indexHtml = fs
+      .readFileSync(path.join(dist, 'index.html'), 'utf8')
+      .replace('content="/images/share-card.jpg"', `content="${siteUrl}/images/share-card.jpg"`);
     app.use((req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       // A missing file must be a 404, not the web page, or stale bundles fail confusingly.
@@ -50,7 +56,7 @@ async function startServer() {
         return;
       }
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(dist, 'index.html'));
+      res.type('html').send(indexHtml);
     });
   } else {
     const { createServer } = await import('vite');

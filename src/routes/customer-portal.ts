@@ -21,6 +21,7 @@ import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { safeCreateNotification } from '../lib/notifications.ts';
+import { claimSlot } from '../services/booking-slots.ts';
 import {
   animals,
   appointments,
@@ -46,7 +47,6 @@ import { APPOINTMENT_TIME_SLOTS, type CustomerNotificationItem } from '../types/
 const router = express.Router();
 
 
-const ACTIVE_BOOKING_STATUSES = ['pending', 'approved', 'confirmed', 'rescheduled', 'in_progress'] as const;
 const VALID_TIME_SLOTS = new Set<string>(APPOINTMENT_TIME_SLOTS.map((s) => s.value));
 const CANCELLATION_WINDOW_HOURS = 2;
 
@@ -86,7 +86,7 @@ function safeMediaUrl(value: string | null | undefined): string | null {
 
 function makeRef(prefix: string, dateStr?: string): string {
   const compactDate = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : todayIso()).replace(/-/g, '');
-  return `${prefix}-${compactDate}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  return `${prefix}-${compactDate}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
 /**
@@ -122,7 +122,14 @@ async function resolveOwnCustomer(appUser: AuthUserRecord) {
       approvalStatus: initialStatus,
       registrationSource: source,
     })
+    .onConflictDoNothing()
     .returning();
+
+  // Two requests can arrive together on first sign-in; the unique index keeps one record.
+  if (!created) {
+    const [winner] = await db.select().from(customers).where(eq(customers.userId, appUser.id)).limit(1);
+    return winner;
+  }
 
   if (!appUser.isStaff) {
     await db.insert(customerApprovalHistory).values({
@@ -355,29 +362,27 @@ router.post('/customer/register', requireAuth, async (req: AuthRequest, res) => 
       : null;
 
   try {
-    // Check if another customer record already uses this verified phone or email
-    const dupConds = [];
+    // Another signed-in account already owns these details: registering twice is refused.
+    // A clinic record with no account is different. It is most likely this person from an
+    // earlier visit, so the request goes to the review queue, where staff check identity
+    // and link the two records. Nothing from the clinic record is revealed here.
+    const sameContact = [];
     if (phoneNorm.length >= 7) {
-      dupConds.push(eq(customers.phoneNormalized, phoneNorm));
+      sameContact.push(eq(customers.phoneNormalized, phoneNorm));
     }
     if (cleanEmail) {
-      dupConds.push(sql`lower(${customers.email}) = ${cleanEmail}`);
+      sameContact.push(sql`lower(${customers.email}) = ${cleanEmail}`);
     }
-    if (dupConds.length > 0) {
-      const otherDup = await db
-        .select({ id: customers.id, userId: customers.userId })
+    if (sameContact.length > 0) {
+      const ownedByOther = await db
+        .select({ id: customers.id })
         .from(customers)
-        .where(
-          and(
-            or(...dupConds),
-            or(sql`${customers.userId} IS NULL`, ne(customers.userId, req.appUser!.id)),
-          ),
-        )
+        .where(and(or(...sameContact), ne(customers.userId, req.appUser!.id)))
         .limit(1);
-      if (otherDup.length > 0) {
+      if (ownedByOther.length > 0) {
         res.status(409).json({
           error:
-            'A customer account with this phone number or email address is already registered. Please sign in or contact Hope Veterinary Services.',
+            'An online account already uses this phone number or email address. Please sign in with that account or call the clinic.',
         });
         return;
       }
@@ -1246,6 +1251,10 @@ router.post('/customer/appointments', requireAuth, async (req: AuthRequest, res)
     return;
   }
   const d = parsed.data;
+  if (d.appointmentDate < todayIso()) {
+    res.status(400).json({ error: 'Please choose today or a later date.' });
+    return;
+  }
   try {
     const customer = await ensureApprovedCustomer(req, res);
     if (!customer) return;
@@ -1259,19 +1268,8 @@ router.post('/customer/appointments', requireAuth, async (req: AuthRequest, res)
         if (dup.length > 0) return { appointment: dup[0], duplicate: true, status: 200 as const };
       }
 
-      const conflict = await tx
-        .select({ id: appointments.id })
-        .from(appointments)
-        .where(
-          and(
-            eq(appointments.appointmentDate, d.appointmentDate),
-            eq(appointments.appointmentTime, d.appointmentTime),
-            inArray(appointments.status, [...ACTIVE_BOOKING_STATUSES]),
-          ),
-        )
-        .limit(1);
-
-      if (conflict.length > 0) {
+      const holder = await claimSlot(tx, { date: d.appointmentDate, time: d.appointmentTime });
+      if (holder) {
         return { error: 'This date and time slot is already booked. Please choose another available slot.', status: 409 as const };
       }
 
@@ -1354,6 +1352,10 @@ router.post('/customer/appointments/:id/reschedule', requireAuth, async (req: Au
     res.status(400).json({ error: 'Provide a valid new date and time slot.' });
     return;
   }
+  if (parsed.data.appointmentDate < todayIso()) {
+    res.status(400).json({ error: 'Please choose today or a later date.' });
+    return;
+  }
   try {
     const customer = await ensureApprovedCustomer(req, res);
     if (!customer) return;
@@ -1368,19 +1370,12 @@ router.post('/customer/appointments/:id/reschedule', requireAuth, async (req: Au
         return { error: `Appointments with status "${orig.status}" cannot be rescheduled.`, status: 409 as const };
       }
 
-      const conflict = await tx
-        .select({ id: appointments.id })
-        .from(appointments)
-        .where(
-          and(
-            eq(appointments.appointmentDate, parsed.data.appointmentDate),
-            eq(appointments.appointmentTime, parsed.data.appointmentTime),
-            inArray(appointments.status, [...ACTIVE_BOOKING_STATUSES]),
-            ne(appointments.id, id),
-          ),
-        )
-        .limit(1);
-      if (conflict.length > 0) {
+      const holder = await claimSlot(tx, {
+        date: parsed.data.appointmentDate,
+        time: parsed.data.appointmentTime,
+        ignoreAppointmentId: id,
+      });
+      if (holder) {
         return { error: 'That time slot is unavailable. Please select another slot.', status: 409 as const };
       }
 

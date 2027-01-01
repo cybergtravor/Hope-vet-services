@@ -73,7 +73,7 @@ function hasPerm(user: AuthUserRecord, perm: string | string[]): boolean {
 
 function generateReportNumber(): string {
   const year = new Date().getUTCFullYear();
-  return `HVS-FVR-${year}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  return `HVS-FVR-${year}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
 /** Extracts the animal code or ID from either a raw code (`HVS-ANM-...`) or QR payload (`HVS:CODE|Name|Species`). */

@@ -1,44 +1,71 @@
 /**
- * @fileoverview Root React application router and shell.
+ * @fileoverview Chooses which part of the app to show for the current address:
+ * - `/portal/*`: staff portal
+ * - `/customer/*`, `/login`, `/register`: customer portal
+ * - anything else: the public website inside `SiteLayout`
  *
- * Uses History API client-side routing (`window.location.pathname` + `pushState`) to
- * separate three distinct environments:
- * - `/portal/*` — Authenticated Staff, Clinic, Pharmacy, Finance, CMS & Offline Sync Portal.
- * - `/customer/*` — Authenticated Customer self-service Portal.
- * - All other paths — Public Hope Veterinary Services website wrapped in `SiteLayout`.
- *
- * Also renders global `OfflineBanner` and `PWAUpdatePrompt` overlays across all environments.
+ * Every page except the homepage is loaded when first opened, so a visitor on a slow phone
+ * does not download the staff portal. The service worker still stores all of them for
+ * offline use.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from '@/src/contexts/AuthContext.tsx';
 import { useSyncStatus } from '@/src/hooks/useSyncStatus.ts';
+import { navigate, useLocation } from '@/src/lib/router.tsx';
 import { SiteLayout } from '@/src/components/public/SiteLayout.tsx';
 import { HomePage } from '@/src/components/public/HomePage.tsx';
-import {
-  AboutPage,
-  PrivacyPage,
-  TermsPage,
-} from '@/src/components/public/SecondaryPages.tsx';
-import {
-  AppointmentBookingPage,
-  ContactPage,
-} from '@/src/components/public/AppointmentsAndContactPages.tsx';
-import {
-  ServiceDetailPage,
-  ServicesIndexPage,
-} from '@/src/components/public/ServicesPages.tsx';
-import { OnCallPage } from '@/src/components/public/OnCallPage.tsx';
-import { BlogPage, ShopPage } from '@/src/components/public/ShopAndBlogPages.tsx';
-import { DoctorPortfolioPage } from '@/src/components/public/DoctorPortfolioPage.tsx';
-import { PortalShell } from '@/src/components/portal/PortalShell.tsx';
-import { CustomerPortalShell } from '@/src/components/customer/CustomerPortalShell.tsx';
+import { NotFoundPage } from '@/src/components/public/NotFoundPage.tsx';
 import { OfflineBanner } from '@/src/components/shared/OfflineBanner.tsx';
 import { PWAUpdatePrompt } from '@/src/components/shared/PWAUpdatePrompt.tsx';
-import type {
-  PublicProduct,
-  PublicSiteSettings,
-  TestimonialRow,
-} from '@/src/types/domain.ts';
+import type { PublicProduct, PublicSiteSettings, TestimonialRow } from '@/src/types/domain.ts';
+
+const AboutPage = lazy(() =>
+  import('@/src/components/public/SecondaryPages.tsx').then((m) => ({ default: m.AboutPage })),
+);
+const PrivacyPage = lazy(() =>
+  import('@/src/components/public/SecondaryPages.tsx').then((m) => ({ default: m.PrivacyPage })),
+);
+const TermsPage = lazy(() =>
+  import('@/src/components/public/SecondaryPages.tsx').then((m) => ({ default: m.TermsPage })),
+);
+const AppointmentBookingPage = lazy(() =>
+  import('@/src/components/public/AppointmentsAndContactPages.tsx').then((m) => ({
+    default: m.AppointmentBookingPage,
+  })),
+);
+const ContactPage = lazy(() =>
+  import('@/src/components/public/AppointmentsAndContactPages.tsx').then((m) => ({
+    default: m.ContactPage,
+  })),
+);
+const ServicesIndexPage = lazy(() =>
+  import('@/src/components/public/ServicesPages.tsx').then((m) => ({ default: m.ServicesIndexPage })),
+);
+const ServiceDetailPage = lazy(() =>
+  import('@/src/components/public/ServicesPages.tsx').then((m) => ({ default: m.ServiceDetailPage })),
+);
+const OnCallPage = lazy(() =>
+  import('@/src/components/public/OnCallPage.tsx').then((m) => ({ default: m.OnCallPage })),
+);
+const ShopPage = lazy(() =>
+  import('@/src/components/public/ShopAndBlogPages.tsx').then((m) => ({ default: m.ShopPage })),
+);
+const BlogPage = lazy(() =>
+  import('@/src/components/public/ShopAndBlogPages.tsx').then((m) => ({ default: m.BlogPage })),
+);
+const DoctorPortfolioPage = lazy(() =>
+  import('@/src/components/public/DoctorPortfolioPage.tsx').then((m) => ({
+    default: m.DoctorPortfolioPage,
+  })),
+);
+const PortalShell = lazy(() =>
+  import('@/src/components/portal/PortalShell.tsx').then((m) => ({ default: m.PortalShell })),
+);
+const CustomerPortalShell = lazy(() =>
+  import('@/src/components/customer/CustomerPortalShell.tsx').then((m) => ({
+    default: m.CustomerPortalShell,
+  })),
+);
 
 const EMPTY_SETTINGS: PublicSiteSettings = {
   openingHours: null,
@@ -50,212 +77,133 @@ const EMPTY_SETTINGS: PublicSiteSettings = {
   doctorBioOverride: null,
 };
 
-function parseRoute() {
-  return {
-    pathname: window.location.pathname || '/',
-    search: window.location.search || '',
-  };
+const isUnder = (pathname: string, base: string) =>
+  pathname === base || pathname.startsWith(`${base}/`);
+
+function decodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function PageLoading() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center" role="status">
+      <span className="h-8 w-8 animate-spin rounded-full border-2 border-sage-300 border-t-forest-800" />
+      <span className="sr-only">Loading</span>
+    </div>
+  );
 }
 
 function AppContent() {
   const { firebaseUser } = useAuth();
   const { pendingCount, failedCount, isSyncing } = useSyncStatus();
-  const [route, setRoute] = useState(parseRoute);
+  const { pathname, params } = useLocation();
   const [products, setProducts] = useState<PublicProduct[]>([]);
   const [testimonials, setTestimonials] = useState<TestimonialRow[]>([]);
   const [settings, setSettings] = useState<PublicSiteSettings>(EMPTY_SETTINGS);
-  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
-  useEffect(() => {
-    const onPopState = () => setRoute(parseRoute());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  const isCustomerArea =
+    isUnder(pathname, '/customer') || pathname === '/register' || pathname === '/login';
+  const isPortal = isUnder(pathname, '/portal');
+  const isPublicSite = !isCustomerArea && !isPortal;
 
-  useEffect(() => {
-    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
-    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
-  }, []);
-
-  const navigate = useCallback((target: string) => {
-    if (window.location.pathname + window.location.search !== target) {
-      window.history.pushState({}, '', target);
-    }
-    setRoute(parseRoute());
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
-  // Load live public CMS data from PostgreSQL
   const loadPublicData = useCallback(async () => {
-    try {
-      const [catRes, testRes, setRes] = await Promise.all([
-        fetch('/api/public/catalog'),
-        fetch('/api/public/testimonials'),
-        fetch('/api/public/settings'),
-      ]);
-      if (catRes.ok) {
-        const d = (await catRes.json()) as { products: PublicProduct[] };
-        setProducts(d.products);
+    const load = async <T,>(url: string): Promise<T | null> => {
+      try {
+        const res = await fetch(url);
+        return res.ok ? ((await res.json()) as T) : null;
+      } catch {
+        return null; // Offline: the page shows what it has.
       }
-      if (testRes.ok) {
-        const d = (await testRes.json()) as { testimonials: TestimonialRow[] };
-        setTestimonials(d.testimonials);
-      }
-      if (setRes.ok) {
-        const d = (await setRes.json()) as { settings: PublicSiteSettings };
-        setSettings(d.settings);
-      }
-    } catch {
-      // Keep rendering public pages cleanly while offline
-    }
+    };
+    const [catalog, feedback, site] = await Promise.all([
+      load<{ products: PublicProduct[] }>('/api/public/catalog'),
+      load<{ testimonials: TestimonialRow[] }>('/api/public/testimonials'),
+      load<{ settings: PublicSiteSettings }>('/api/public/settings'),
+    ]);
+    if (catalog) setProducts(catalog.products);
+    if (feedback) setTestimonials(feedback.testimonials);
+    if (site) setSettings(site.settings);
   }, []);
 
   useEffect(() => {
-    void loadPublicData();
-  }, [loadPublicData]);
+    if (isPublicSite) void loadPublicData();
+  }, [isPublicSite, loadPublicData]);
 
-  if (
-    route.pathname === '/customer' ||
-    route.pathname.startsWith('/customer/') ||
-    route.pathname === '/register' ||
-    route.pathname === '/login'
-  ) {
-    const routeParams = new URLSearchParams(route.search);
-    const initialAuthMode =
-      route.pathname === '/register' ||
-      route.pathname === '/customer/register' ||
-      routeParams.get('mode') === 'register'
-        ? 'register'
-        : routeParams.get('mode') === 'reset'
-          ? 'reset'
-          : 'login';
-    return (
-      <>
-        <CustomerPortalShell
-          initialAuthMode={initialAuthMode}
-          onBackToPublic={() => {
-            void loadPublicData();
-            navigate('/');
-          }}
-          onGoToStaffPortal={() => navigate('/portal')}
-          onNavigate={navigate}
-        />
-        <OfflineBanner pendingCount={pendingCount} failedCount={failedCount} isSyncing={isSyncing} />
-        <PWAUpdatePrompt />
-      </>
-    );
-  }
-
-  if (route.pathname === '/portal' || route.pathname.startsWith('/portal/')) {
-    return (
-      <>
-        <PortalShell
-          onBackToPublic={() => {
-            void loadPublicData();
-            navigate('/');
-          }}
-        />
-        <OfflineBanner pendingCount={pendingCount} failedCount={failedCount} isSyncing={isSyncing} />
-        <PWAUpdatePrompt />
-      </>
-    );
-  }
-
-  const safeDecode = (value: string) => {
-    try {
-      return decodeURIComponent(value);
-    } catch {
-      return value;
-    }
-  };
-
-  const params = new URLSearchParams(route.search);
-  const renderPage = () => {
-    if (route.pathname === '/about') {
-      return <AboutPage onNavigate={navigate} />;
-    }
-    if (route.pathname === '/veterinarian') {
-      return <DoctorPortfolioPage settings={settings} onNavigate={navigate} />;
-    }
-    if (route.pathname === '/services') {
-      return <ServicesIndexPage onNavigate={navigate} />;
-    }
-    if (route.pathname.startsWith('/services/')) {
-      const slug = safeDecode(route.pathname.slice('/services/'.length));
-      return <ServiceDetailPage slug={slug} onNavigate={navigate} />;
-    }
-    if (route.pathname === '/on-call') {
-      return <OnCallPage />;
-    }
-    if (route.pathname === '/shop') {
-      return <ShopPage initialCategory={params.get('category') ?? 'all'} />;
-    }
-    if (route.pathname === '/blog') {
-      return <BlogPage onNavigate={navigate} />;
-    }
-    if (route.pathname.startsWith('/blog/')) {
-      const slug = safeDecode(route.pathname.slice('/blog/'.length));
-      return <BlogPage slug={slug} onNavigate={navigate} />;
-    }
-    if (route.pathname === '/book') {
-      if (params.get('mode') === 'on-call') {
-        return <OnCallPage />;
-      }
+  const renderPublicPage = (): ReactNode => {
+    if (pathname.startsWith('/services/')) {
       return (
-        <AppointmentBookingPage
-          initialService={params.get('service') ?? undefined}
-          onNavigate={navigate}
-        />
+        <ServiceDetailPage slug={decodeSegment(pathname.slice('/services/'.length))} onNavigate={navigate} />
       );
     }
-    if (route.pathname === '/contact') {
-      return <ContactPage settings={settings} />;
+    if (pathname.startsWith('/blog/')) {
+      return <BlogPage slug={decodeSegment(pathname.slice('/blog/'.length))} onNavigate={navigate} />;
     }
-    if (route.pathname === '/privacy') {
-      return <PrivacyPage />;
+    switch (pathname) {
+      case '/':
+        return <HomePage products={products} testimonials={testimonials} settings={settings} />;
+      case '/about':
+        return <AboutPage />;
+      case '/veterinarian':
+        return <DoctorPortfolioPage settings={settings} />;
+      case '/services':
+        return <ServicesIndexPage />;
+      case '/on-call':
+        return <OnCallPage />;
+      case '/shop':
+        return <ShopPage initialCategory={params.get('category') ?? 'all'} />;
+      case '/blog':
+        return <BlogPage onNavigate={navigate} />;
+      case '/book':
+        return params.get('mode') === 'on-call' ? (
+          <OnCallPage />
+        ) : (
+          <AppointmentBookingPage initialService={params.get('service') ?? undefined} onNavigate={navigate} />
+        );
+      case '/contact':
+        return <ContactPage settings={settings} />;
+      case '/privacy':
+        return <PrivacyPage />;
+      case '/terms':
+        return <TermsPage />;
+      default:
+        return <NotFoundPage path={pathname} />;
     }
-    if (route.pathname === '/terms') {
-      return <TermsPage />;
-    }
-    return (
-      <HomePage
+  };
+
+  let page: ReactNode;
+  if (isCustomerArea) {
+    const mode = params.get('mode');
+    const wantsRegistration =
+      pathname === '/register' || pathname === '/customer/register' || mode === 'register';
+    page = (
+      <CustomerPortalShell
+        initialAuthMode={wantsRegistration ? 'register' : mode === 'reset' ? 'reset' : 'login'}
+        onBackToPublic={() => navigate('/')}
+        onGoToStaffPortal={() => navigate('/portal')}
         onNavigate={navigate}
-        products={products}
-        testimonials={testimonials}
-        settings={settings}
       />
     );
-  };
+  } else if (isPortal) {
+    page = <PortalShell onBackToPublic={() => navigate('/')} />;
+  } else {
+    page = (
+      <SiteLayout currentPath={pathname} isAuthenticated={Boolean(firebaseUser)} settings={settings}>
+        <Suspense fallback={<PageLoading />}>
+          <div key={pathname} className="animate-page">
+            {renderPublicPage()}
+          </div>
+        </Suspense>
+      </SiteLayout>
+    );
+  }
 
   return (
     <>
-      {gmpQuotaExceeded && (
-        <div
-          role="alert"
-          className="sticky top-0 z-50 border-b border-amber-300 bg-amber-100 px-4 py-2.5 text-center text-xs text-amber-950"
-        >
-          Google Maps Platform quota reached. If you are the app owner, visit{' '}
-          <a
-            href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold underline underline-offset-2"
-          >
-            maps developer site
-          </a>{' '}
-          to review quota limits.
-        </div>
-      )}
-      <SiteLayout
-        currentPath={route.pathname}
-        onNavigate={navigate}
-        onOpenPortal={() => navigate('/portal')}
-        isAuthenticated={Boolean(firebaseUser)}
-        settings={settings}
-      >
-        {renderPage()}
-      </SiteLayout>
+      <Suspense fallback={<PageLoading />}>{page}</Suspense>
       <OfflineBanner pendingCount={pendingCount} failedCount={failedCount} isSyncing={isSyncing} />
       <PWAUpdatePrompt />
     </>

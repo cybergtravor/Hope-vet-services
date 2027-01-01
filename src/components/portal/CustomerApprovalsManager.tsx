@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Clock,
   HelpCircle,
+  Link2,
   MessageCircle,
   Phone,
   RefreshCw,
@@ -40,6 +41,17 @@ import { Input, Label, Textarea } from '@/src/components/ui/fields.tsx';
 
 type FilterStatus = CustomerApprovalStatus | 'all';
 type ActionModalType = 'approve' | 'reject' | 'request_info' | 'suspend' | 'reactivate';
+
+/** A record staff created earlier for what is probably the same person. */
+interface ClinicMatch {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  location: string;
+  animalCount: number;
+  createdAt: string;
+}
 
 interface CustomerApprovalListItem extends CustomerProfileInfo {
   userId: number | null;
@@ -84,6 +96,11 @@ const STATUS_META: Record<
     label: 'Suspended',
     badgeClass: 'border-red-300 bg-red-100 text-red-900',
     icon: Ban,
+  },
+  merged: {
+    label: 'Linked to clinic record',
+    badgeClass: 'border-sage-300 bg-sage-50 text-ink-700',
+    icon: Link2,
   },
 };
 
@@ -151,6 +168,7 @@ export function CustomerApprovalsManager({
   const [detailCustomer, setDetailCustomer] = useState<CustomerApprovalListItem | null>(null);
   const [detailAnimalCount, setDetailAnimalCount] = useState(0);
   const [detailHistory, setDetailHistory] = useState<CustomerApprovalHistoryEntry[]>([]);
+  const [clinicMatches, setClinicMatches] = useState<ClinicMatch[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   // Decision modal state
@@ -196,12 +214,14 @@ export function CustomerApprovalsManager({
           customer?: CustomerApprovalListItem;
           animalCount?: number;
           history?: CustomerApprovalHistoryEntry[];
+          clinicMatches?: ClinicMatch[];
           error?: string;
         };
         if (!res.ok) throw new Error(data.error ?? 'Failed to load customer details.');
         setDetailCustomer(data.customer ?? null);
         setDetailAnimalCount(data.animalCount ?? 0);
         setDetailHistory(data.history ?? []);
+        setClinicMatches(data.clinicMatches ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to load applicant profile.');
       } finally {
@@ -241,6 +261,28 @@ export function CustomerApprovalsManager({
       await Promise.all([loadDetail(detailCustomer.id), loadList()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Contact verification update failed.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleLink = async (match: ClinicMatch) => {
+    if (!detailCustomer || !isOnline) return;
+    setActionBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await authFetch(`/api/vet/customer-approvals/${detailCustomer.id}/link`, {
+        method: 'POST',
+        body: JSON.stringify({ clinicCustomerId: match.id }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Unable to link this account.');
+      setNotice(`${match.fullName}’s account is approved and linked to their clinic record.`);
+      setSelectedId(match.id);
+      await loadList();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to link this account.');
     } finally {
       setActionBusy(false);
     }
@@ -592,6 +634,46 @@ export function CustomerApprovalsManager({
                 <div className="rounded-lg border border-sage-300 bg-sage-50 p-3 text-xs text-forest-900">
                   <p className="font-semibold">Applicant Response to Info Request</p>
                   <p className="mt-1 whitespace-pre-wrap">{detailCustomer.infoRequestResponse}</p>
+                </div>
+              )}
+
+              {clinicMatches.length > 0 && (
+                <div className="rounded-lg border border-gold-300 bg-gold-50 p-4 text-xs text-ink-800">
+                  <p className="text-sm font-semibold text-ink-900">
+                    This may be an existing client
+                  </p>
+                  <p className="mt-1">
+                    The clinic already has a record with the same phone or email. Confirm with the
+                    client that it is theirs, then link it. Linking approves the account and lets
+                    them see the animals and history on that record.
+                  </p>
+                  <ul className="mt-3 space-y-2">
+                    {clinicMatches.map((match) => (
+                      <li
+                        key={match.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-gold-200 bg-white p-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-ink-900">{match.fullName}</p>
+                          <p className="text-ink-600">
+                            {[match.phone, match.email, match.location].filter(Boolean).join(' · ')}
+                          </p>
+                          <p className="text-ink-600">
+                            {match.animalCount} animal{match.animalCount === 1 ? '' : 's'} on record
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!isOnline || actionBusy}
+                          onClick={() => void handleLink(match)}
+                        >
+                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Approve and link
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 

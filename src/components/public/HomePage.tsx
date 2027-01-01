@@ -1,523 +1,374 @@
 /**
- * @fileoverview Public homepage (`/`) for Hope Veterinary Services.
- *
- * Displays the hero showcase, core veterinary service highlights, veterinarian
- * introduction (`Mukisa Isa`), featured public shop supplies, approved client
- * testimonials (hidden if none are approved), "Why Choose Us" section, and inline
- * consultation/farm-visit request form.
+ * @fileoverview Public homepage. It answers, in order: who this is and where, which animals
+ * are treated, who the vet is, what to do in an emergency, what the shop sells, and what a
+ * customer account is for. Products and testimonials appear only when real ones exist.
  */
-import {
-  ArrowRight,
-  Calendar,
-  MapPin,
-  MessageCircle,
-  Phone,
-  Stethoscope,
-  UserRound,
-} from 'lucide-react';
-import {
-  BUSINESS,
-  PHOTO_ASSETS,
-  WHY_CHOOSE_US,
-} from '@/src/config/business.ts';
-import {
-  DEFAULT_SERVICE_PAGES,
-  FULL_SHOP_CATEGORIES,
-} from '@/src/config/services-catalog.ts';
-import type {
-  PublicProduct,
-  PublicSiteSettings,
-  TestimonialRow,
-} from '@/src/types/domain.ts';
-import { formatUgx } from '@/src/lib/utils.ts';
+import { ArrowRight, Calendar, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { BUSINESS, PHOTO_ASSETS } from '@/src/config/business.ts';
+import { DEFAULT_SERVICE_PAGES, FULL_SHOP_CATEGORIES } from '@/src/config/services-catalog.ts';
+import type { PublicProduct, PublicSiteSettings, TestimonialRow } from '@/src/types/domain.ts';
+import { Link } from '@/src/lib/router.tsx';
+import { cn, formatUgx } from '@/src/lib/utils.ts';
 import { SafeImage } from '@/src/components/shared/SafeImage.tsx';
-import { Button } from '@/src/components/ui/button.tsx';
+import { buttonVariants } from '@/src/components/ui/button.tsx';
 import { usePageSeo } from '@/src/hooks/usePageSeo.ts';
 
-interface HomePageProps {
-  onNavigate: (path: string) => void;
-  products: PublicProduct[];
-  testimonials: TestimonialRow[];
-  settings: PublicSiteSettings;
+const ANIMAL_GROUPS = [
+  {
+    title: 'Dogs and cats',
+    text: 'Check-ups, illness, wounds, vaccination and parasite control for the animals you live with.',
+    to: '/services/dog-cat-healthcare',
+    image: PHOTO_ASSETS.companionPets,
+    alt: 'A brindle dog and a calico cat sitting side by side',
+  },
+  {
+    title: 'Poultry',
+    text: 'Flock checks, vaccination timetables and disease control for layers, broilers and local birds.',
+    to: '/services/poultry-healthcare',
+    image: PHOTO_ASSETS.poultry,
+    alt: 'Brown laying hens feeding inside an airy poultry house',
+  },
+  {
+    title: 'Cattle, goats, sheep and pigs',
+    text: 'Treatment and herd health on your farm, with advice you can follow between visits.',
+    to: '/services/cattle-healthcare',
+    image: PHOTO_ASSETS.cattle,
+    alt: 'Dairy and local cattle grazing on a green hillside',
+  },
+];
+
+/** Services that apply to every kind of animal; the species pages are covered above. */
+const GENERAL_SERVICES = [
+  'general-veterinary-consultations',
+  'animal-vaccinations',
+  'deworming',
+  'disease-examination-management',
+  'animal-treatment',
+  'farm-visits',
+];
+
+const ACCOUNT_BENEFITS = [
+  ['Your animals’ records', 'Treatments, vaccination dates and prescriptions in one place.'],
+  ['Appointments', 'Request, move or cancel a visit and see when it is confirmed.'],
+  ['Bills', 'Invoices, payments received and any balance still owed.'],
+];
+
+const sectionTitle = 'font-display text-[1.75rem] font-bold leading-tight tracking-tight text-ink-900 sm:text-4xl';
+const textLink =
+  'group inline-flex items-center gap-1.5 font-semibold text-forest-800 underline decoration-forest-200 decoration-2 underline-offset-4 hover:decoration-forest-700';
+
+function Arrow() {
+  return (
+    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
+  );
 }
 
 export function HomePage({
-  onNavigate,
   products,
   testimonials,
   settings,
-}: HomePageProps) {
+}: {
+  products: PublicProduct[];
+  testimonials: TestimonialRow[];
+  settings: PublicSiteSettings;
+}) {
   usePageSeo({
-    title: 'Hope Veterinary Services | Entebbe & Abaita Ababiri',
+    title: 'Hope Veterinary Services | Vet in Abaita Ababiri, Entebbe Road',
     description:
-      'Compassionate veterinary care, animal treatment, livestock and poultry healthcare, farm visits, and veterinary shop supplies in Abaita Ababiri, Entebbe, Uganda.',
+      'Vet care for pets, poultry and livestock in Abaita Ababiri, Entebbe Road. Clinic visits, farm visits, urgent on-call help, and a veterinary shop.',
     path: '/',
   });
 
-  const featuredProducts = products.slice(0, 6);
-  const doctorBio = settings.doctorBioOverride || BUSINESS.doctor.bio;
+  const [mainPhone] = BUSINESS.phones;
+  const generalServices = DEFAULT_SERVICE_PAGES.filter((s) => GENERAL_SERVICES.includes(s.slug));
 
   return (
-    <div>
-      {/* 2. Hero Section */}
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
-        <div className="grid items-stretch gap-10 lg:grid-cols-12 lg:gap-12">
-          <div className="flex flex-col justify-center lg:col-span-6">
-            <p className="text-xs font-medium tracking-wide text-forest-700">
-              {BUSINESS.location}
-            </p>
-            <h1 className="mt-4 font-display text-[clamp(2.25rem,4vw,3.35rem)] font-bold leading-[1.08] tracking-tight text-ink-900">
-              Compassionate Veterinary Care. Healthier Animals. Stronger Communities.
+    <>
+      <section className="border-b border-sage-200 bg-sage-100">
+        <div className="mx-auto grid max-w-7xl lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-14 lg:px-8 lg:py-16">
+          <div className="order-2 px-4 pb-12 pt-8 sm:px-6 lg:order-1 lg:px-0 lg:py-4">
+            <h1 className="animate-rise font-display text-[2.1rem] font-bold leading-[1.1] tracking-tight text-forest-950 sm:text-5xl xl:text-[3.5rem]">
+              Good care for your pets, poultry and livestock
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-600">
-              Your trusted partner in animal healthcare, veterinary treatment, livestock
-              management and quality animal health products.
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-700">
+              {BUSINESS.name} treats animals at our clinic in Abaita Ababiri, and on farms and in homes
+              around Entebbe.
             </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button type="button" size="lg" onClick={() => onNavigate('/book')}>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link to="/book" className={buttonVariants({ size: 'lg' })}>
                 <Calendar className="h-4 w-4" aria-hidden="true" />
-                Book a Veterinary Appointment
-              </Button>
-              <Button
-                type="button"
-                variant="gold"
-                size="lg"
-                onClick={() => onNavigate('/on-call')}
-              >
+                Book a visit
+              </Link>
+              <Link to="/on-call" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-sage-300' })}>
                 <Phone className="h-4 w-4" aria-hidden="true" />
-                Request an On-Call Veterinary Visit
-              </Button>
+                Get urgent help
+              </Link>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-              <button
-                type="button"
-                onClick={() => onNavigate('/register')}
-                className="inline-flex items-center gap-1.5 font-semibold text-forest-900 hover:text-forest-950 underline decoration-forest-700/40 underline-offset-4 hover:decoration-forest-900"
-              >
-                Create Customer Account
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/customer?mode=login')}
-                className="inline-flex items-center gap-1.5 font-medium text-ink-700 hover:text-forest-900 hover:underline underline-offset-4"
-              >
-                Customer Login
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/services')}
-                className="inline-flex items-center gap-1 text-ink-500 hover:text-forest-900 hover:underline underline-offset-4"
-              >
-                Explore Services
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
+            <dl className="mt-10 grid gap-5 border-t border-sage-300 pt-6 text-[15px] sm:grid-cols-2">
+              <div>
+                <dt className="font-semibold text-ink-900">Find us</dt>
+                <dd className="mt-1 text-ink-700">{BUSINESS.streetAddress}, Entebbe</dd>
+                {settings.openingHours && <dd className="text-ink-700">{settings.openingHours}</dd>}
+              </div>
+              <div>
+                <dt className="font-semibold text-ink-900">Call us</dt>
+                {BUSINESS.phones.map((phone) => (
+                  <dd key={phone.raw} className="mt-1 tabular-nums">
+                    <a href={phone.href} className="text-forest-800 underline decoration-forest-200 underline-offset-4 hover:decoration-forest-700">
+                      {phone.display}
+                    </a>
+                  </dd>
+                ))}
+              </div>
+            </dl>
           </div>
-
-          <div className="lg:col-span-6">
-            <div className="h-full overflow-hidden rounded-lg border border-sage-200 bg-sage-100">
-              <SafeImage
-                src={PHOTO_ASSETS.heroClinic}
-                alt="Veterinary doctor caring for a calm dog inside a modern clinic"
-                className="h-72 w-full sm:h-96 lg:h-full lg:min-h-[460px]"
-                fallbackTitle="Hope Veterinary Services Clinic Care"
-              />
-            </div>
+          <div className="order-1 overflow-hidden lg:order-2 lg:rounded-2xl">
+            <SafeImage
+              src={PHOTO_ASSETS.companionPets}
+              alt="A calm brindle dog and a calico cat sitting together"
+              className="aspect-[3/2] w-full animate-settle lg:aspect-[5/6] xl:aspect-square"
+              sizes="(min-width: 1024px) 45vw, 100vw"
+              priority
+            />
           </div>
         </div>
       </section>
 
-      {/* 3. About Hope Veterinary Services */}
-      <section className="border-y border-sage-200 bg-white py-16 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
-            <div className="lg:col-span-5">
-              <div className="aspect-[4/3] overflow-hidden rounded-lg border border-sage-200 bg-sage-100">
-                <SafeImage
-                  src={PHOTO_ASSETS.farmVisit}
-                  alt="Veterinarian examining a dairy cow on a Ugandan farm"
-                  className="h-full w-full"
-                  fallbackTitle="On-Farm Veterinary Healthcare"
-                />
-              </div>
-            </div>
-            <div className="lg:col-span-7">
-              <p className="text-xs font-medium text-forest-700">
-                About Hope Veterinary Services
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900">
-                Dedicated to animal welfare and practical veterinary medicine.
-              </h2>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-600">
-                Located at Abaita Ababiri along Entebbe Road in Uganda, Hope Veterinary Services
-                supports pet owners, poultry keepers, and livestock farmers with dependable
-                clinical care, preventive disease management, mobile farm visits, and genuine
-                animal health supplies.
-              </p>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-600">
-                We focus on careful clinical assessment, responsible medication dispensing, clear
-                client guidance, and responsive service designed around the wellbeing of every
-                animal we treat.
-              </p>
-              <div className="mt-6">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/about')}
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-forest-800 hover:underline underline-offset-4"
-                >
-                  Read more about our practice
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Meet Our Veterinarian */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-4">
-            <div className="overflow-hidden rounded-lg border border-sage-200 bg-sage-100">
-              {settings.doctorPortraitUrl ? (
+        <h2 className={sectionTitle}>Which animal needs help?</h2>
+        <div className="mt-8 grid gap-8 md:grid-cols-3 lg:gap-10">
+          {ANIMAL_GROUPS.map((group) => (
+            <Link key={group.to} to={group.to} className="group reveal block rounded-2xl">
+              <div className="overflow-hidden rounded-2xl bg-sage-100">
                 <SafeImage
-                  src={settings.doctorPortraitUrl}
-                  alt={`Portrait of ${BUSINESS.doctor.name}, Veterinary Doctor`}
-                  className="aspect-[3/4] w-full"
-                  fallbackTitle={BUSINESS.doctor.name}
+                  src={group.image}
+                  alt={group.alt}
+                  className="aspect-[4/3] w-full transition-transform duration-500 group-hover:scale-[1.04]"
+                  sizes="(min-width: 768px) 33vw, 100vw"
                 />
-              ) : (
-                <div className="flex aspect-[3/4] flex-col items-center justify-center bg-gradient-to-br from-sage-100 to-sage-200 p-8 text-center">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full border border-sage-300 bg-white text-forest-800">
-                    <UserRound className="h-10 w-10" aria-hidden="true" />
-                  </div>
-                  <p className="mt-5 font-display text-lg font-semibold text-ink-900">
-                    {BUSINESS.doctor.name}
-                  </p>
-                  <p className="mt-1 text-xs text-ink-600">
-                    Portrait photograph awaiting upload
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="lg:col-span-8 lg:pl-4">
-            <p className="text-xs font-medium text-forest-700">Meet Our Veterinarian</p>
-            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900">
-              {BUSINESS.doctor.name}
-            </h2>
-            <p className="mt-1 text-sm text-ink-500">
-              {BUSINESS.doctor.role} · 5 years of veterinary field experience ·{' '}
-              {BUSINESS.doctor.education}
-            </p>
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-700">
-              {doctorBio}
-            </p>
-
-            <div className="mt-7 border-t border-sage-200 pt-6">
-              <h3 className="font-display text-sm font-semibold text-ink-900">
-                Areas of Veterinary Practice
+              </div>
+              <h3 className="mt-4 flex items-center gap-2 font-display text-xl font-semibold text-ink-900 group-hover:text-forest-800">
+                {group.title}
+                <Arrow />
               </h3>
-              <ul className="mt-4 grid gap-2.5 text-sm text-ink-700 sm:grid-cols-2">
-                {BUSINESS.doctor.areasOfPractice.map((area) => (
-                  <li key={area} className="flex items-start gap-2">
-                    <Stethoscope className="mt-0.5 h-4 w-4 shrink-0 text-forest-700" aria-hidden="true" />
-                    <span>{area}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+              <p className="mt-1.5 text-base leading-relaxed text-ink-600">{group.text}</p>
+            </Link>
+          ))}
+        </div>
 
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button type="button" onClick={() => onNavigate('/veterinarian')}>
-                View Professional Portfolio
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onNavigate('/book')}
+        <ul className="mt-14 grid border-t border-sage-200 sm:grid-cols-2 sm:gap-x-10">
+          {generalServices.map((service) => (
+            <li key={service.slug} className="border-b border-sage-200">
+              <Link
+                to={`/services/${service.slug}`}
+                className="group flex items-center justify-between gap-4 py-4 text-base font-medium text-ink-900 hover:text-forest-800"
               >
-                Book Consultation
-              </Button>
-            </div>
-          </div>
-        </div>
+                {service.title}
+                <Arrow />
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      {/* 5. Veterinary Services (10 Service Cards with Real Animal Photography) */}
-      <section className="border-y border-sage-200 bg-sage-50/70 py-16 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl">
-              <p className="text-xs font-medium text-forest-700">Veterinary Services</p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900">
-                Comprehensive care for pets, poultry, and livestock.
-              </h2>
-              <p className="mt-3 text-base text-ink-600">
-                Clinical consultations, preventive programs, treatment, and mobile farm care for
-                dogs, cats, cattle, goats, sheep, pigs, poultry, and horses.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onNavigate('/services')}
-            >
-              View All Services
-            </Button>
-          </div>
-
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {DEFAULT_SERVICE_PAGES.map((service, idx) => (
-              <article
-                key={service.slug}
-                className="group flex flex-col overflow-hidden rounded-lg border border-sage-200 bg-white transition-colors hover:border-forest-700/40"
-              >
-                <button
-                  type="button"
-                  onClick={() => onNavigate(`/services/${service.slug}`)}
-                  className="aspect-[4/3] w-full overflow-hidden bg-sage-100 text-left"
-                >
-                  <SafeImage
-                    src={service.imageUrl}
-                    alt={service.title}
-                    className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
-                    fallbackTitle={service.title}
-                  />
-                </button>
-                <div className="flex flex-1 flex-col p-4">
-                  <p className="font-mono text-xs text-ink-500 tabular-nums">
-                    {String(idx + 1).padStart(2, '0')} · {service.category}
-                  </p>
-                  <h3 className="mt-1.5 font-display text-base font-semibold text-ink-900">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(`/services/${service.slug}`)}
-                      className="text-left hover:text-forest-800"
-                    >
-                      {service.title}
-                    </button>
-                  </h3>
-                  <p className="mt-2 flex-1 text-xs leading-relaxed text-ink-600">
-                    {service.summary}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Veterinary Shop Preview (Live from PostgreSQL) */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-5">
-            <p className="text-xs font-medium text-forest-700">Veterinary Shop</p>
-            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900">
-              Medicines, feeds, vaccines, and farm supplies.
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-ink-600">
-              Our product showcase connects directly to the Hope Veterinary Services management
-              catalogue so customers see real stocked supplies across medicines, vaccines,
-              dewormers, feeds, supplements, poultry, pet, and livestock equipment.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2 text-xs text-ink-600">
-              {FULL_SHOP_CATEGORIES.filter((c) => c.key !== 'all').map((cat, idx, arr) => (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => onNavigate(`/shop?category=${cat.key}`)}
-                  className="hover:text-forest-800 hover:underline underline-offset-4"
-                >
-                  {cat.label}
-                  {idx < arr.length - 1 ? ' ·' : ''}
-                </button>
-              ))}
-            </div>
-            <div className="mt-7">
-              <Button type="button" onClick={() => onNavigate('/shop')}>
-                Browse Veterinary Shop
-              </Button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7">
-            {featuredProducts.length > 0 ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {featuredProducts.map((product) => (
-                  <div
-                    key={product.id}
-                    className="rounded-lg border border-sage-200 bg-white p-5"
-                  >
-                    <p className="text-xs text-ink-500 capitalize">
-                      {product.category.replace(/_/g, ' ')}
-                    </p>
-                    <h3 className="mt-1 font-display text-base font-semibold text-ink-900">
-                      {product.name}
-                    </h3>
-                    <p className="mt-3 font-mono text-sm font-semibold text-forest-800 tabular-nums">
-                      {product.priceApproved && product.sellPriceUgx !== null
-                        ? formatUgx(product.sellPriceUgx)
-                        : 'Price on enquiry'}
-                    </p>
-                    <p className="mt-1 text-xs text-ink-500">
-                      Per {product.unit} · {product.stockQty > 0 ? 'In stock' : 'Ask availability'}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-lg border border-sage-200 bg-white">
-                <div className="aspect-[16/9] w-full overflow-hidden bg-sage-100">
-                  <SafeImage
-                    src={PHOTO_ASSETS.pharmacy}
-                    alt="Clean organized veterinary pharmacy shelving stocked with medicines and supplies"
-                    className="h-full w-full"
-                    fallbackTitle="Veterinary Pharmacy & Animal Health Shop"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-4 p-6">
-                  <div>
-                    <h3 className="font-display text-base font-semibold text-ink-900">
-                      Catalogue publishing in progress
-                    </h3>
-                    <p className="mt-1 text-sm text-ink-600">
-                      Products appear here automatically as inventory is entered in the Pharmacy
-                      portal. Call or message us directly for current stock and pricing.
-                    </p>
-                  </div>
-                  <a
-                    href={BUSINESS.phones[0].whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-10 items-center gap-2 rounded-md border border-sage-300 px-4 text-sm font-medium text-forest-800 hover:bg-sage-50 whitespace-nowrap shrink-0"
-                  >
-                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                    Ask on WhatsApp
-                  </a>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Why Choose Us */}
-      <section className="border-y border-sage-200 bg-white py-16 lg:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section className="bg-white">
+        <div
+          className={cn(
+            'mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:px-8 lg:py-24',
+            settings.doctorPortraitUrl ? 'lg:grid-cols-[1fr_1.6fr] lg:items-center' : 'lg:grid-cols-[1.6fr_1fr]',
+          )}
+        >
+          {settings.doctorPortraitUrl && (
+            <SafeImage
+              src={settings.doctorPortraitUrl}
+              alt={`Portrait of ${BUSINESS.doctor.name}`}
+              className="aspect-[4/5] w-full max-w-sm rounded-2xl"
+              sizes="(min-width: 1024px) 384px, 100vw"
+            />
+          )}
           <div className="max-w-2xl">
-            <p className="text-xs font-medium text-forest-700">Why Choose Us</p>
-            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900">
-              Practical veterinary care built on trust and accessibility.
-            </h2>
+            <h2 className={sectionTitle}>Meet {BUSINESS.doctor.name}</h2>
+            <p className="mt-5 text-lg leading-relaxed text-ink-700">
+              {settings.doctorBioOverride || BUSINESS.doctor.bio}
+            </p>
+            <p className="mt-6">
+              <Link to="/veterinarian" className={textLink}>
+                Training and experience
+                <Arrow />
+              </Link>
+            </p>
           </div>
-
-          <div className="mt-10 grid gap-x-8 gap-y-8 border-t border-sage-200 pt-10 sm:grid-cols-2 lg:grid-cols-3">
-            {WHY_CHOOSE_US.map((item, idx) => (
-              <div key={item.title}>
-                <p className="font-mono text-xs font-medium text-gold-600 tabular-nums">
-                  0{idx + 1}.
-                </p>
-                <h3 className="mt-2 font-display text-lg font-semibold text-ink-900">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-ink-600">
-                  {item.description}
-                </p>
+          {!settings.doctorPortraitUrl && (
+            <dl className="h-fit space-y-5 border-l-4 border-gold-300 pl-6 text-base lg:mt-16">
+              <div>
+                <dt className="text-sm text-ink-500">Role</dt>
+                <dd className="font-semibold text-ink-900">{BUSINESS.doctor.role}</dd>
               </div>
-            ))}
+              <div>
+                <dt className="text-sm text-ink-500">Trained at</dt>
+                <dd className="font-semibold text-ink-900">{BUSINESS.doctor.education}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-ink-500">Experience</dt>
+                <dd className="font-semibold text-ink-900">{BUSINESS.doctor.experience}</dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      </section>
+
+      <section className="bg-forest-900 text-white">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="grid gap-10 lg:grid-cols-[1fr_1.3fr] lg:gap-16">
+            <div>
+              <h2 className="font-display text-[1.75rem] font-bold leading-tight tracking-tight sm:text-4xl">
+                Is an animal in trouble now?
+              </h2>
+              <p className="mt-4 text-lg leading-relaxed text-sage-100">
+                Call first. It is the fastest way to reach the vet.
+              </p>
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+                <a href={mainPhone.href} className={buttonVariants({ size: 'lg', className: 'bg-white tabular-nums text-forest-900 hover:bg-sage-100' })}>
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                  {mainPhone.display}
+                </a>
+                <a
+                  href={mainPhone.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ size: 'lg', className: 'border border-sage-300/50 bg-transparent hover:bg-forest-800' })}
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  WhatsApp a photo
+                </a>
+              </div>
+            </div>
+            <ol className="space-y-6 text-base leading-relaxed text-sage-100">
+              {[
+                ['Say what you see', 'The kind of animal, its age, what changed and when it started.'],
+                ['Follow the first advice', 'The vet may tell you how to keep the animal safe until help arrives.'],
+                ['Come in or wait for a visit', 'You agree whether to bring the animal to the clinic or have the vet come to you.'],
+              ].map(([title, text], index) => (
+                <li key={title} className="reveal flex gap-4">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold-400 font-display font-semibold text-gold-200">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <h3 className="font-display text-lg font-semibold text-white">{title}</h3>
+                    <p className="mt-0.5">{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </section>
 
-      {/* 8. Testimonials (CMS-managed, zero invented reviews) */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-        <div className="max-w-2xl">
-          <p className="text-xs font-medium text-forest-700">Client Testimonials</p>
-          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink-900">
-            Verified client feedback.
-          </h2>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <h2 className={sectionTitle}>Medicines, feeds and farm supplies</h2>
+            <p className="mt-3 text-lg leading-relaxed text-ink-600">
+              Ask about the right product and dose when you buy. Some medicines need a prescription
+              from the vet.
+            </p>
+          </div>
+          <Link to="/shop" className={textLink}>
+            Browse the shop
+            <Arrow />
+          </Link>
         </div>
 
-        {testimonials.length > 0 ? (
-          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {testimonials.map((item) => (
-              <figure
-                key={item.id}
-                className="flex flex-col justify-between rounded-lg border border-sage-200 bg-white p-6"
-              >
-                <blockquote className="text-sm leading-relaxed text-ink-700">
-                  “{item.quote}”
-                </blockquote>
-                <figcaption className="mt-5 border-t border-sage-100 pt-4 text-xs">
-                  <p className="font-semibold text-ink-900">{item.clientName}</p>
-                  <p className="mt-0.5 text-ink-500">
-                    {[item.roleOrLocation, item.animalOrService].filter(Boolean).join(' · ')}
-                  </p>
+        {products.length > 0 ? (
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {products.slice(0, 8).map((product) => (
+              <li key={product.id} className="reveal rounded-xl border border-sage-200 bg-white p-5">
+                <h3 className="font-display text-base font-semibold text-ink-900">{product.name}</h3>
+                <p className="mt-2 font-semibold tabular-nums text-forest-800">
+                  {product.priceApproved && product.sellPriceUgx !== null
+                    ? formatUgx(product.sellPriceUgx)
+                    : 'Ask for the price'}
+                </p>
+                <p className="mt-1 text-sm text-ink-600">
+                  Per {product.unit}, {product.stockQty > 0 ? 'in stock' : 'ask if available'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="mt-8 flex flex-wrap gap-2.5">
+            {FULL_SHOP_CATEGORIES.filter((category) => category.key !== 'all').map((category) => (
+              <li key={category.key}>
+                <Link
+                  to={`/shop?category=${category.key}`}
+                  className="inline-flex min-h-11 items-center rounded-full border border-sage-300 bg-white px-4 text-[15px] text-ink-800 transition-colors hover:border-forest-700 hover:text-forest-900"
+                >
+                  {category.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="border-t border-sage-200 bg-sage-100">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:gap-16 lg:px-8 lg:py-20">
+          <div>
+            <h2 className={sectionTitle}>Keep your animals’ records on your phone</h2>
+            <p className="mt-4 text-lg leading-relaxed text-ink-700">
+              Create a customer account. The clinic checks each new account before opening it, so
+              your records stay private.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link to="/register" className={buttonVariants({ size: 'lg' })}>
+                Create an account
+              </Link>
+              <Link to="/customer?mode=login" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'border-sage-300' })}>
+                Sign in
+              </Link>
+            </div>
+          </div>
+          <dl className="divide-y divide-sage-300 border-y border-sage-300">
+            {ACCOUNT_BENEFITS.map(([title, text]) => (
+              <div key={title} className="reveal py-5 sm:grid sm:grid-cols-[13rem_1fr] sm:gap-6">
+                <dt className="font-display text-lg font-semibold text-ink-900">{title}</dt>
+                <dd className="mt-1 text-base leading-relaxed text-ink-700 sm:mt-0">{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      {testimonials.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+          <h2 className={sectionTitle}>What clients say</h2>
+          <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {testimonials.slice(0, 6).map((item) => (
+              <figure key={item.id} className="reveal flex flex-col justify-between rounded-xl border border-sage-200 bg-white p-6">
+                <blockquote className="text-base leading-relaxed text-ink-800">“{item.quote}”</blockquote>
+                <figcaption className="mt-5 text-sm">
+                  <span className="font-semibold text-ink-900">{item.clientName}</span>
+                  <span className="block text-ink-600">
+                    {[item.roleOrLocation, item.animalOrService].filter(Boolean).join(', ')}
+                  </span>
                 </figcaption>
               </figure>
             ))}
           </div>
-        ) : (
-          <div className="mt-8 rounded-lg border border-dashed border-sage-300 bg-sage-50/70 p-8 sm:p-10">
-            <h3 className="font-display text-base font-semibold text-ink-900">
-              Client testimonials placeholder
-            </h3>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-600">
-              No invented reviews are displayed on this site. Genuine client testimonials will
-              appear here once submitted and approved through the Hope Veterinary Services
-              administration dashboard.
-            </p>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* 9. Strong Call To Action */}
-      <section className="bg-forest-900 py-16 text-white lg:py-20">
-        <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div className="max-w-2xl">
-            <h2 className="font-display text-3xl font-bold tracking-tight text-white">
-              Need veterinary assistance for your pet, flock, or farm?
-            </h2>
-            <p className="mt-3 text-base leading-relaxed text-sage-100">
-              Reach Mukisa Isa and Hope Veterinary Services at {BUSINESS.location} for clinic
-              consultations, scheduled farm visits, supplies, or urgent on-call attention.
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-5 text-xs text-sage-200">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-gold-500" aria-hidden="true" />
-                Abaita Ababiri, Entebbe Road
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                <Phone className="h-3.5 w-3.5 text-gold-500" aria-hidden="true" />
-                {BUSINESS.phones[0].display} · {BUSINESS.phones[1].display}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-3 shrink-0">
-            <Button
-              type="button"
-              variant="gold"
-              size="lg"
-              onClick={() => onNavigate('/book')}
-            >
-              Book an Appointment
-            </Button>
-            <a
-              href={BUSINESS.phones[0].whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-sage-200/40 bg-transparent px-6 text-sm font-medium text-white hover:bg-forest-800 transition-colors whitespace-nowrap"
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              Chat on WhatsApp
-            </a>
-          </div>
+      <section className="border-t border-sage-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+          <p className="flex items-start gap-3 text-lg text-ink-800">
+            <MapPin className="mt-1 h-5 w-5 shrink-0 text-forest-700" aria-hidden="true" />
+            {BUSINESS.location}
+          </p>
+          <Link to="/contact" className={buttonVariants({ variant: 'outline', className: 'border-sage-300' })}>
+            Directions and contact form
+          </Link>
         </div>
       </section>
-    </div>
+    </>
   );
 }

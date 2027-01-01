@@ -15,6 +15,8 @@
   --color-forest-800: #1B4332;
   --color-forest-700: #245742;
   --color-forest-600: #2E6F54;
+  --color-forest-200: #BFD6CA;
+  --color-forest-50: #EEF5F1;
 
   --color-sage-50: #F6F9F6;
   --color-sage-100: #EFF4F0;
@@ -22,15 +24,23 @@
   --color-sage-300: #C2D1C4;
   --color-sage-400: #95AD99;
 
-  --color-gold-600: #9C722C;
+  --color-gold-900: #4E3813;
+  --color-gold-800: #664A1A;
+  --color-gold-700: #7E5B21;
+  --color-gold-600: #956C28;
   --color-gold-500: #B88A3B;
+  --color-gold-400: #CDA65F;
+  --color-gold-300: #DEC28F;
+  --color-gold-200: #EBD9B7;
   --color-gold-100: #F7EFE0;
+  --color-gold-50: #FCF8F0;
 
   --color-ink-900: #1C2420;
+  --color-ink-800: #29332E;
   --color-ink-700: #38443E;
   --color-ink-600: #4A5750;
-  --color-ink-500: #64726A;
-  --color-ink-400: #87948C;
+  --color-ink-500: #5C6A62;
+  --color-ink-400: #6E7B74;
 
   --color-canvas: #FAFBF9;
 }
@@ -40,7 +50,6 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink-900);
-    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -54,10 +63,75 @@
     cursor: pointer;
   }
 
+  /* iOS zooms the page when a focused field has text smaller than 16px. */
+  @media (max-width: 640px) {
+    input:not([type="checkbox"], [type="radio"]), select, textarea {
+      font-size: 16px !important;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-forest-700);
     outline-offset: 2px;
   }
+}
+
+/*
+ * Motion. All of it is decoration: every element is fully visible without it, browsers that
+ * lack scroll-driven animation simply show the content, and only opacity and transform move.
+ */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+/* Starts partly visible, so content is readable even if the animation never runs. */
+@keyframes reveal-in {
+  from { opacity: 0.45; transform: translateY(18px); }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+@keyframes slide-in-left {
+  from { transform: translateX(-100%); }
+}
+@keyframes slow-zoom {
+  from { transform: scale(1.06); }
+}
+
+@utility animate-page {
+  animation: fade-in 220ms ease-out;
+}
+@utility animate-rise {
+  animation: rise-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@utility animate-pop {
+  animation: pop-in 180ms ease-out;
+}
+@utility animate-drawer {
+  animation: slide-in-left 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@utility animate-settle {
+  animation: slow-zoom 1400ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@utility reveal {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      animation: reveal-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+}
+
+/* Dialogs and drawers across the portals share one overlay pattern. */
+.fixed.inset-0.z-50 > form,
+.fixed.inset-0.z-50 > div {
+  animation: pop-in 180ms ease-out;
+}
+.fixed.inset-0.z-50 > div.fixed {
+  animation-name: fade-in;
 }
 
 .tabular-nums {
@@ -65,9 +139,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

@@ -20,10 +20,10 @@ import { appointments, contactMessages, serviceRequests, users } from '../db/sch
 import { requireAuth, requirePermission, type AuthRequest } from '../middleware/auth.ts';
 import { APPOINTMENT_TIME_SLOTS } from '../types/domain.ts';
 import { safeCreateNotification } from '../lib/notifications.ts';
+import { ACTIVE_BOOKING_STATUSES, claimSlot } from '../services/booking-slots.ts';
 
 const router = express.Router();
 
-const ACTIVE_BOOKING_STATUSES = ['pending', 'approved', 'confirmed', 'rescheduled', 'in_progress'] as const;
 const VALID_TIME_SLOTS = new Set<string>(APPOINTMENT_TIME_SLOTS.map((s) => s.value));
 
 function safeMediaUrl(value: string | null | undefined): string | null {
@@ -50,7 +50,7 @@ function generateBookingRef(prefix: string, dateStr?: string): string {
     ? dateStr
     : clinicToday()
   ).replace(/-/g, '');
-  const randomPart = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const randomPart = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `${prefix}-${compactDate}-${randomPart}`;
 }
 
@@ -245,10 +245,8 @@ router.get('/public/appointments/lookup', async (req, res) => {
         appointmentTime: appointments.appointmentTime,
         location: appointments.location,
         status: appointments.status,
-        staffNotes: appointments.staffNotes,
         declineReason: appointments.declineReason,
         assignedToName: appointments.assignedToName,
-        photoUrl: appointments.photoUrl,
         createdAt: appointments.createdAt,
         updatedAt: appointments.updatedAt,
       })
@@ -272,7 +270,6 @@ router.get('/public/appointments/lookup', async (req, res) => {
           status: row.status,
           declineReason: row.declineReason,
           assignedToName: row.assignedToName,
-          photoUrl: row.photoUrl,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
         },
@@ -369,19 +366,8 @@ router.post('/public/appointments', async (req, res) => {
     }
 
     const result = await db.transaction(async (tx) => {
-      const conflict = await tx
-        .select({ id: appointments.id, bookingRef: appointments.bookingRef })
-        .from(appointments)
-        .where(
-          and(
-            eq(appointments.appointmentDate, data.appointmentDate),
-            eq(appointments.appointmentTime, data.appointmentTime),
-            inArray(appointments.status, [...ACTIVE_BOOKING_STATUSES]),
-          ),
-        )
-        .limit(1);
-
-      if (conflict.length > 0) {
+      const holder = await claimSlot(tx, { date: data.appointmentDate, time: data.appointmentTime });
+      if (holder) {
         return { conflict: true as const };
       }
 
@@ -623,6 +609,10 @@ router.post(
     }
     const data = parsed.data;
     try {
+      if (data.appointmentDate < clinicToday()) {
+        res.status(400).json({ error: 'Choose today or a later date for this appointment.' });
+        return;
+      }
       let assignedToName: string | null = null;
       if (data.assignedUserId) {
         const [assignee] = await db
@@ -634,19 +624,9 @@ router.post(
       }
 
       const result = await db.transaction(async (tx) => {
-        const conflict = await tx
-          .select({ bookingRef: appointments.bookingRef })
-          .from(appointments)
-          .where(
-            and(
-              eq(appointments.appointmentDate, data.appointmentDate),
-              eq(appointments.appointmentTime, data.appointmentTime),
-              inArray(appointments.status, [...ACTIVE_BOOKING_STATUSES]),
-            ),
-          )
-          .limit(1);
-        if (conflict.length > 0) {
-          return { conflict: true as const, conflictRef: conflict[0].bookingRef };
+        const holder = await claimSlot(tx, { date: data.appointmentDate, time: data.appointmentTime });
+        if (holder) {
+          return { conflict: true as const, conflictRef: holder.bookingRef };
         }
 
         const bookingRef = generateBookingRef('HVS', data.appointmentDate);
@@ -759,24 +739,16 @@ router.patch(
         const nextTime = parsed.data.appointmentTime ?? current.appointmentTime;
 
         const isNextActive = (ACTIVE_BOOKING_STATUSES as readonly string[]).includes(nextStatus);
+        const isMoved = nextDate !== current.appointmentDate || nextTime !== current.appointmentTime;
+        if (isMoved && nextDate < clinicToday()) {
+          return { kind: 'past_date' as const };
+        }
         if (isNextActive) {
-          const conflict = await tx
-            .select({ id: appointments.id, bookingRef: appointments.bookingRef })
-            .from(appointments)
-            .where(
-              and(
-                ne(appointments.id, id),
-                eq(appointments.appointmentDate, nextDate),
-                eq(appointments.appointmentTime, nextTime),
-                inArray(appointments.status, [...ACTIVE_BOOKING_STATUSES]),
-              ),
-            )
-            .limit(1);
-
-          if (conflict.length > 0) {
+          const holder = await claimSlot(tx, { date: nextDate, time: nextTime, ignoreAppointmentId: id });
+          if (holder) {
             return {
               kind: 'conflict' as const,
-              conflictRef: conflict[0].bookingRef,
+              conflictRef: holder.bookingRef,
             };
           }
         }
@@ -825,6 +797,10 @@ router.patch(
 
       if (outcome.kind === 'not_found') {
         res.status(404).json({ error: 'Appointment not found.' });
+        return;
+      }
+      if (outcome.kind === 'past_date') {
+        res.status(400).json({ error: 'Choose today or a later date when moving an appointment.' });
         return;
       }
       if (outcome.kind === 'conflict') {

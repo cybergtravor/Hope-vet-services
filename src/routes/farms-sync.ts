@@ -15,7 +15,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { Router } from 'express';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { desc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
@@ -43,6 +43,7 @@ import {
 } from '../db/schema.ts';
 import { requireAuth, requirePermission, type AuthRequest, type AuthUserRecord } from '../middleware/auth.ts';
 import { hasValidFileSignature } from '../lib/upload-security.ts';
+import { claimSlot } from '../services/booking-slots.ts';
 
 
 const router = Router();
@@ -55,7 +56,6 @@ const ALLOWED_MIME_EXT: Record<string, string> = {
 };
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
-const ACTIVE_APPOINTMENT_STATUSES = ['pending', 'approved', 'confirmed', 'rescheduled', 'in_progress'] as const;
 
 function hasPerm(user: AuthUserRecord, perm: string | string[]): boolean {
   if (user.roleSlug === 'admin') return true;
@@ -65,7 +65,7 @@ function hasPerm(user: AuthUserRecord, perm: string | string[]): boolean {
 
 function generateBookingRef(prefix: string): string {
   const compact = clinicToday().replace(/-/g, '');
-  return `${prefix}-${compact}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  return `${prefix}-${compact}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
 /** Tables whose offline-created rows can be found again by the device's mutation ID. */
@@ -340,26 +340,19 @@ export async function handleOfflineStaffAppointmentCreate(params: {
     return { status: 'error', message: 'Invalid offline appointment payload.' };
   }
 
-  // Competing appointment policy: NEVER silently discard or double-confirm!
-  // Save as pending with explicit conflict warning if slot is already occupied.
-  const competing = await db
-    .select({ id: appointments.id, bookingRef: appointments.bookingRef })
-    .from(appointments)
-    .where(
-      and(
-        eq(appointments.appointmentDate, parsed.data.appointmentDate),
-        eq(appointments.appointmentTime, parsed.data.appointmentTime),
-        inArray(appointments.status, [...ACTIVE_APPOINTMENT_STATUSES]),
-      ),
-    )
-    .limit(1);
-
-  const hasConflict = competing.length > 0;
-  const bookingRef = generateBookingRef('HVS-AP');
-  const [created] = await db
+  // A clash never discards the booking: it is saved as pending with a visible warning.
+  const { created, holder } = await db.transaction(async (tx) => {
+    const holder = await claimSlot(tx, {
+      date: parsed.data.appointmentDate,
+      time: parsed.data.appointmentTime,
+    });
+    const warning = holder
+      ? `This slot is also held by ${holder.bookingRef} (${parsed.data.appointmentDate} ${parsed.data.appointmentTime}).`
+      : null;
+    const [row] = await tx
     .insert(appointments)
     .values({
-      bookingRef,
+      bookingRef: generateBookingRef('HVS'),
       clientMutationId: params.clientMutationId,
       customerId: parsed.data.customerId ?? null,
       customerName: parsed.data.customerName,
@@ -379,15 +372,15 @@ export async function handleOfflineStaffAppointmentCreate(params: {
         ? parsed.data.photoUrl
         : null,
       status: 'pending',
-      hasConflict,
-      conflictNote: hasConflict
-        ? `COMPETING SLOT FLAG: Conflicts with ${competing[0].bookingRef} (${parsed.data.appointmentDate} ${parsed.data.appointmentTime}).`
-        : null,
-      staffNotes: hasConflict
-        ? `COMPETING SLOT FLAG: Conflicts with ${competing[0].bookingRef} (${parsed.data.appointmentDate} ${parsed.data.appointmentTime}). Confirm or reschedule before approving.`
-        : 'Synced from offline device; awaiting confirmation.',
+      hasConflict: Boolean(holder),
+      conflictNote: warning,
+      staffNotes: warning
+        ? `${warning} Move one of them before confirming.`
+        : 'Received from an offline device; awaiting confirmation.',
     })
     .returning();
+    return { created: row, holder };
+  });
 
   await db.insert(syncLogs).values({
     clientMutationId: params.clientMutationId,
@@ -395,17 +388,17 @@ export async function handleOfflineStaffAppointmentCreate(params: {
     userId: params.user.id,
     entityType: 'appointments',
     operation: 'create',
-    status: hasConflict ? 'conflict' : 'applied',
-    details: { bookingRef, competingRef: competing[0]?.bookingRef ?? null },
+    status: holder ? 'conflict' : 'applied',
+    details: { bookingRef: created.bookingRef, competingRef: holder?.bookingRef ?? null },
   });
 
   return {
-    status: hasConflict ? 'conflict' : 'applied',
+    status: holder ? 'conflict' : 'applied',
     serverId: created.id,
-    reference: bookingRef,
-    message: hasConflict
-      ? `Saved as pending (${bookingRef}), flagged for confirmation because slot conflicts with ${competing[0].bookingRef}.`
-      : `Queued appointment saved as pending (${bookingRef}).`,
+    reference: created.bookingRef,
+    message: holder
+      ? `Saved as pending (${created.bookingRef}). The slot is also held by ${holder.bookingRef}, so move one of them before confirming.`
+      : `Received as pending (${created.bookingRef}).`,
   };
 }
 
@@ -441,6 +434,7 @@ router.get('/sync/pull', requireAuth, async (req: AuthRequest, res) => {
           updatedAt: customers.updatedAt,
         })
         .from(customers)
+        .where(ne(customers.approvalStatus, 'merged'))
         .orderBy(desc(customers.updatedAt))
         .limit(200);
       scopeNotes.push('customers (minimal contact fields, max 200)');
@@ -820,7 +814,7 @@ router.post('/farm-visits', requireAuth, requirePermission(['farms.manage', 'con
         treatmentsSummary: parsed.data.treatmentsSummary ?? null,
         nextVisitDueDate: parsed.data.nextVisitDueDate ?? null,
         vetSignatureName: parsed.data.vetSignatureName ?? (req.appUser!.fullName || req.appUser!.email),
-        reportNumber: `HVS-FVR-${new Date().getUTCFullYear()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+        reportNumber: `HVS-FVR-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
         status: parsed.data.status,
         feeUgx: String(parsed.data.feeUgx ?? '0'),
         version: 1,

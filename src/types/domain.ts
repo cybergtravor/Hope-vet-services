@@ -1359,7 +1359,8 @@ export type CustomerApprovalStatus =
   | 'needs_info'
   | 'approved'
   | 'rejected'
-  | 'suspended';
+  | 'suspended'
+  | 'merged';
 
 export interface CustomerProfileInfo {
   id: number;

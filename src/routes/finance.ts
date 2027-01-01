@@ -85,7 +85,7 @@ function actorLabel(req: AuthRequest): string {
 
 function makeCode(prefix: string): string {
   const datePart = todayIso().replace(/-/g, '').slice(2);
-  const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `${prefix}-${datePart}-${rand}`;
 }
 

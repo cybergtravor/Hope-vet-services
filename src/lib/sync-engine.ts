@@ -23,6 +23,7 @@ import {
   type LocalSyncQueueItem,
   type SyncEntityType,
 } from './offline-db.ts';
+import { checkServer } from './connectivity.ts';
 import { createMutationId } from './utils.ts';
 
 /** Maximum automatic retries for transient network / 5xx errors before pausing for manual review. */
@@ -50,19 +51,6 @@ function isPermanentErrorMessage(message?: string, httpStatus?: number): boolean
     lower.includes('missing ') ||
     lower.includes('rejected')
   );
-}
-
-async function checkServerReachable(): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('/api/health', { cache: 'no-store', signal: controller.signal });
-    window.clearTimeout(timer);
-    return res.ok;
-  } catch {
-    return false;
-  }
 }
 
 /** Assigns the safety policy enforced when a record clashes with newer server state. */
@@ -414,7 +402,7 @@ export async function flushSyncQueue(options?: {
       completedAt: new Date().toISOString(),
     };
 
-    if (!(await checkServerReachable())) {
+    if (!(await checkServer())) {
       return summary;
     }
 

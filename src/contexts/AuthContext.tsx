@@ -17,6 +17,7 @@ import {
   authFetch,
   logOut,
   registerWithEmail,
+  requestEmailVerification,
   requestPasswordReset,
   signInWithEmail,
   signInWithGoogle,
@@ -35,6 +36,8 @@ import {
   recordActivityTimestamp,
   setAppLockedState,
 } from '@/src/lib/offline-security.ts';
+import { isOnlineNow } from '@/src/lib/connectivity.ts';
+import { authErrorMessage } from '@/src/lib/auth-errors.ts';
 import type { AppRole } from '@/src/types/domain.ts';
 
 export interface AppUserProfile {
@@ -66,6 +69,9 @@ interface AuthContextValue {
   signInEmail: (email: string, password: string) => Promise<void>;
   registerEmail: (email: string, password: string, fullName: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
+  /** True when a staff member must confirm their email address before staff access opens. */
+  needsEmailVerification: boolean;
+  sendVerificationEmail: () => Promise<void>;
   signOutUser: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   isStaff: boolean;
@@ -88,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AppUserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
 
@@ -98,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const unlockNow = useCallback(async () => {
     const expired = await isOfflineSessionExpired();
-    if (expired && typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (expired && !isOnlineNow()) {
       setSessionExpired(true);
       setIsLocked(true);
       return;
@@ -117,11 +124,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionExpired(false);
       return;
     }
+    let serverAnswered = false;
     try {
       setError(null);
+      setNeedsEmailVerification(false);
       const res = await authFetch('/api/auth/me', {
         headers: freshHandshake ? { 'X-Session-Fresh': '1' } : undefined,
       });
+      serverAnswered = res.status < 500;
       if (res.status === 401) {
         const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
         if (data.code === 'SESSION_REVOKED') {
@@ -134,7 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(data.error ?? 'Session expired. Please sign in again.');
       }
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (data.code === 'EMAIL_UNVERIFIED') setNeedsEmailVerification(true);
         throw new Error(data.error ?? 'Failed to load account profile.');
       }
       const data = (await res.json()) as { user: AppUserProfile };
@@ -170,8 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err) {
       // Offline fallback: restore last verified authorized profile for this exact Firebase UID
-      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-      if (isOffline) {
+      if (!serverAnswered) {
         try {
           const authRecord = await offlineDb.authorizedUsers.get(user.uid);
           if (authRecord && !authRecord.isActive) {
@@ -220,7 +230,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Continue to surface error
         }
       }
-      setError(err instanceof Error ? err.message : 'Unable to verify account.');
+      setError(
+        serverAnswered
+          ? authErrorMessage(err, 'Unable to verify account.')
+          : 'The clinic server cannot be reached. Check your internet connection and try again.',
+      );
     }
   }, []);
 
@@ -293,9 +307,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cred = await signInWithGoogle();
       await loadProfile(cred.user, true);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Sign-in could not be completed.';
+      const message = authErrorMessage(err, 'Sign-in could not be completed.');
       setError(message);
-      throw err;
+      throw new Error(message);
     }
   };
 
@@ -305,9 +319,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cred = await signInWithEmail(email, password);
       await loadProfile(cred.user, true);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Email sign-in failed.';
+      const message = authErrorMessage(err, 'Sign-in could not be completed.');
       setError(message);
-      throw err;
+      throw new Error(message);
     }
   };
 
@@ -317,21 +331,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cred = await registerWithEmail(email, password, fullName);
       await loadProfile(cred.user, true);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Account registration failed.';
+      const message = authErrorMessage(err, 'The account could not be created.');
       setError(message);
-      throw err;
+      throw new Error(message);
     }
   };
 
   const sendPasswordReset = async (email: string) => {
     setError(null);
-    await requestPasswordReset(email);
+    try {
+      await requestPasswordReset(email);
+    } catch (err) {
+      throw new Error(authErrorMessage(err, 'The reset email could not be sent.'));
+    }
+  };
+
+  const sendVerificationEmail = async () => {
+    try {
+      await requestEmailVerification();
+    } catch (err) {
+      throw new Error(authErrorMessage(err, 'The confirmation email could not be sent.'));
+    }
   };
 
   const signOutUser = async () => {
     const uid = auth.currentUser?.uid;
     try {
-      if (auth.currentUser && typeof navigator !== 'undefined' && navigator.onLine) {
+      if (auth.currentUser && isOnlineNow()) {
         await authFetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
       }
       await clearSensitiveOfflineCache({ preservePendingQueue: true, uid });
@@ -345,6 +371,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const refreshProfile = async () => {
+    // A confirmed email shows up only in a newly issued token.
+    if (needsEmailVerification) await firebaseUser?.getIdToken(true);
     await loadProfile(firebaseUser, false);
   };
 
@@ -377,6 +405,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInEmail,
         registerEmail,
         sendPasswordReset,
+        needsEmailVerification,
+        sendVerificationEmail,
         signOutUser,
         refreshProfile,
         isStaff,

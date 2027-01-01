@@ -198,7 +198,7 @@ router.post('/sync/push', requireAuth, async (req: AuthRequest, res) => {
 
         const compactDate = clinicToday().replace(/-/g, '');
         const refPrefix = body.data.requestKind === 'on_call' ? 'HVS-OC' : 'HVS-RQ';
-        const bookingRef = `${refPrefix}-${compactDate}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+        const bookingRef = `${refPrefix}-${compactDate}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
         const [createdReq] = await db
           .insert(serviceRequests)
           .values({

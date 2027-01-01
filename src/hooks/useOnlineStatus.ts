@@ -1,27 +1,10 @@
 /**
- * @fileoverview Tracks browser network connectivity via `navigator.onLine` and
- * `window` `online`/`offline` events to drive offline banners and auto-sync triggers.
+ * @fileoverview Tracks whether the clinic server is reachable, to drive offline banners and
+ * automatic sync. See `src/lib/connectivity.ts` for how that is decided.
  */
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+import { isOnlineNow, subscribeToConnectivity } from '@/src/lib/connectivity.ts';
 
-/** Returns `true` when the browser reports network connectivity, `false` when offline. */
 export function useOnlineStatus(): boolean {
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== 'undefined' ? navigator.onLine : true,
-  );
-
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  return isOnline;
+  return useSyncExternalStore(subscribeToConnectivity, isOnlineNow);
 }

@@ -14,7 +14,7 @@
  * - Approvals can ONLY happen online via authenticated, server-verified endpoints.
  */
 import express from 'express';
-import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { animals, customerApprovalHistory, customers } from '../db/schema.ts';
@@ -192,6 +192,44 @@ router.post('/public/customer-registrations', async (req, res) => {
 
 // --- Veterinarian / Administrator Customer Approval Routes ---
 
+/**
+ * Clinic records with the same phone or email that no online account owns yet. A returning
+ * client who registers online usually already has one, with their animals and balances on it.
+ */
+async function findClinicMatches(application: typeof customers.$inferSelect) {
+  if (!application.userId || !['pending_approval', 'needs_info'].includes(application.approvalStatus)) {
+    return [];
+  }
+  const sameContact = [];
+  const phone = application.phoneNormalized ?? normalizePhone(application.phone);
+  if (phone.length >= 7) sameContact.push(eq(customers.phoneNormalized, phone));
+  if (application.email) {
+    sameContact.push(sql`lower(${customers.email}) = ${application.email.toLowerCase()}`);
+  }
+  if (sameContact.length === 0) return [];
+  return db
+    .select({
+      id: customers.id,
+      fullName: customers.fullName,
+      phone: customers.phone,
+      email: customers.email,
+      location: customers.location,
+      createdAt: customers.createdAt,
+      animalCount: sql<number>`(select count(*)::int from ${animals} where ${animals.customerId} = ${customers.id})`,
+    })
+    .from(customers)
+    .where(
+      and(
+        or(...sameContact),
+        isNull(customers.userId),
+        ne(customers.id, application.id),
+        ne(customers.approvalStatus, 'merged'),
+      ),
+    )
+    .orderBy(customers.id)
+    .limit(5);
+}
+
 const approveGuard = [requireAuth, requirePermission('customers.approve')];
 
 router.get('/vet/customer-approvals', ...approveGuard, async (req: AuthRequest, res) => {
@@ -295,7 +333,7 @@ router.get('/vet/customer-approvals/:id', ...approveGuard, async (req: AuthReque
       return;
     }
 
-    const [history, animalCountRows] = await Promise.all([
+    const [history, animalCountRows, clinicMatches] = await Promise.all([
       db
         .select()
         .from(customerApprovalHistory)
@@ -305,12 +343,14 @@ router.get('/vet/customer-approvals/:id', ...approveGuard, async (req: AuthReque
         .select({ cnt: sql<number>`count(*)::int` })
         .from(animals)
         .where(eq(animals.customerId, id)),
+      findClinicMatches(customer),
     ]);
 
     res.json({
       customer,
       animalCount: Number(animalCountRows[0]?.cnt ?? 0),
       history,
+      clinicMatches,
     });
   } catch (err) {
     console.error('Customer approval detail failed:', err);
@@ -393,6 +433,10 @@ router.post('/vet/customer-approvals/:id/approve', ...approveGuard, async (req: 
       res.status(404).json({ error: 'Customer account not found.' });
       return;
     }
+    if (existing.approvalStatus === 'merged') {
+      res.status(409).json({ error: 'This registration was already linked to another clinic record.' });
+      return;
+    }
     const now = new Date();
     const [updated] = await db
       .update(customers)
@@ -449,6 +493,133 @@ router.post('/vet/customer-approvals/:id/approve', ...approveGuard, async (req: 
     console.error('Approve customer failed:', err);
     res.status(500).json({ error: 'Unable to approve customer account.' });
   }
+});
+
+/**
+ * Approves an online application by attaching its login to the client's existing clinic
+ * record. The clinic record keeps its animals, history and balance; the application is kept
+ * as `merged` for the audit trail.
+ */
+router.post('/vet/customer-approvals/:id/link', ...approveGuard, async (req: AuthRequest, res) => {
+  const id = parseId(req.params.id);
+  const parsed = z
+    .object({ clinicCustomerId: z.number().int().positive(), note: z.string().trim().max(500).optional() })
+    .safeParse(req.body);
+  if (!id || !parsed.success) {
+    res.status(400).json({ error: 'Choose the clinic record to link.' });
+    return;
+  }
+  const { clinicCustomerId, note } = parsed.data;
+  const actorName = req.appUser!.fullName || req.appUser!.email;
+  const outcome = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(customers)
+      .where(inArray(customers.id, [id, clinicCustomerId]))
+      .orderBy(customers.id)
+      .for('update');
+    const application = rows.find((r) => r.id === id);
+    const clinicRecord = rows.find((r) => r.id === clinicCustomerId);
+    if (!application || !clinicRecord || id === clinicCustomerId) {
+      return { status: 404 as const, error: 'Customer record not found.' };
+    }
+    if (!application.userId || !['pending_approval', 'needs_info'].includes(application.approvalStatus)) {
+      return { status: 409 as const, error: 'Only a registration awaiting review can be linked.' };
+    }
+    const samePhone =
+      Boolean(application.phoneNormalized) && application.phoneNormalized === clinicRecord.phoneNormalized;
+    const sameEmail =
+      Boolean(application.email) && application.email?.toLowerCase() === clinicRecord.email?.toLowerCase();
+    if (clinicRecord.userId || clinicRecord.approvalStatus === 'merged' || (!samePhone && !sameEmail)) {
+      return {
+        status: 409 as const,
+        error: 'That clinic record already has an online account or its contact details do not match.',
+      };
+    }
+
+    const now = new Date();
+    const reviewed = { reviewedByUserId: req.appUser!.id, reviewedByName: actorName, reviewedAt: now, updatedAt: now };
+    // Release the login first: one login may own only one customer record.
+    await tx
+      .update(customers)
+      .set({
+        ...reviewed,
+        userId: null,
+        approvalStatus: 'merged',
+        decisionReason: `Linked to clinic record #${clinicCustomerId}.`,
+      })
+      .where(eq(customers.id, id));
+    const [linked] = await tx
+      .update(customers)
+      .set({
+        ...reviewed,
+        userId: application.userId,
+        approvalStatus: 'approved',
+        decisionReason: null,
+        approvedAt: now,
+        suspendedAt: null,
+        email: clinicRecord.email ?? application.email,
+        altContactName: clinicRecord.altContactName ?? application.altContactName,
+        altContactPhone: clinicRecord.altContactPhone ?? application.altContactPhone,
+        privacyAcceptedAt: application.privacyAcceptedAt,
+        termsAcceptedAt: application.termsAcceptedAt,
+      })
+      .where(eq(customers.id, clinicCustomerId))
+      .returning();
+
+    const actor = {
+      actorUserId: req.appUser!.id,
+      actorName,
+      actorRole: req.appUser!.roleName || req.appUser!.roleSlug,
+    };
+    await tx.insert(customerApprovalHistory).values([
+      {
+        ...actor,
+        customerId: id,
+        previousStatus: application.approvalStatus,
+        newStatus: 'merged',
+        action: 'linked',
+        reason: note || `Linked to existing clinic record #${clinicCustomerId}.`,
+      },
+      {
+        ...actor,
+        customerId: clinicCustomerId,
+        previousStatus: clinicRecord.approvalStatus,
+        newStatus: 'approved',
+        action: 'linked',
+        reason: note || `Online account from registration #${id} linked to this record.`,
+      },
+    ]);
+    return { status: 200 as const, customer: linked };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status).json({ error: outcome.error });
+    return;
+  }
+  await logStaffActivity({
+    userId: req.appUser!.id,
+    actorName,
+    action: 'link_customer_account',
+    entityType: 'customers',
+    entityId: clinicCustomerId,
+    summary: `Linked the online account of ${outcome.customer.fullName} to their clinic record.`,
+  });
+  safeCreateNotification({
+    recipientType: 'customer',
+    recipientCustomerId: clinicCustomerId,
+    category: 'account_approval',
+    severity: 'info',
+    title: 'Account approved',
+    body: 'Your account is approved and linked to your records at the clinic. You can now see your animals and their history.',
+    entityType: 'customer',
+    entityId: clinicCustomerId,
+    actionModule: 'dashboard',
+    createdByUserId: req.appUser!.id,
+    createdByName: actorName,
+    requestedChannels: ['email', 'sms', 'whatsapp'],
+  });
+  res.json({ customer: outcome.customer });
 });
 
 router.post('/vet/customer-approvals/:id/reject', ...approveGuard, async (req: AuthRequest, res) => {
