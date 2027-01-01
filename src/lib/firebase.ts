@@ -8,6 +8,7 @@
  */
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
+  connectAuthEmulator,
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
@@ -25,6 +26,12 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 /** Shared Firebase Auth client instance. */
 export const auth = getAuth(app);
+
+// Opt-in for local development and automated tests only. Never set this variable in production.
+const authEmulatorUrl = import.meta.env['VITE_FIREBASE_AUTH_EMULATOR_URL'] as string | undefined;
+if (authEmulatorUrl && !auth.emulatorConfig) {
+  connectAuthEmulator(auth, authEmulatorUrl, { disableWarnings: true });
+}
 
 /** Google OAuth provider used for popup-based sign-in. */
 export const googleAuthProvider = new GoogleAuthProvider();
